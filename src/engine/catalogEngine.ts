@@ -141,10 +141,37 @@ function filmMatchesQuery(film: CompactCatalogFilm, query: CatalogRoundQuery): b
     if (film.year !== query.year) return false;
   }
 
+  if (query.yearRange) {
+    const [minY, maxY] = query.yearRange;
+    if (!film.year || film.year < minY || film.year > maxY) return false;
+  }
+
   if (query.remakeOfLangs && query.remakeOfLangs.length > 0) {
     if (!film.remakeOfLangs?.some((l) => query.remakeOfLangs!.includes(l))) {
       return false;
     }
+  }
+
+  if (query.titleIncludesAny && query.titleIncludesAny.length > 0) {
+    const cleaned = normalizeBasic(film.title);
+    const words = cleaned.split(' ').filter(Boolean);
+    const matchedWord = query.titleIncludesAny.some((kw) =>
+      words.includes(kw.toLowerCase())
+    );
+    if (!matchedWord) return false;
+  }
+
+  if (query.hasNumberInTitle) {
+    if (!/\d/.test(film.title)) return false;
+  }
+
+  if (query.isSequel) {
+    const titleLower = film.title.toLowerCase();
+    const isSeq =
+      /(\b2\b|\b3\b|\b4\b|\bii\b|\biii\b|part\s*2|part\s*two|chapter\s*2|returns|again|square|reloaded|\bf3\b|kathanayakudu|mahanayakudu|rakshasudu\s*2|tillu\s*square|hit.*second|hit.*third)/i.test(
+        titleLower
+      );
+    if (!isSeq) return false;
   }
 
   if (query.constraints) {
@@ -272,6 +299,22 @@ export function findMismatchReasonInCatalog(
 
   if (query.year !== undefined && film.year && film.year !== query.year) {
     return `${film.title}${yrLabel} released in ${film.year} — ${query.year} Telugu releases only!`;
+  }
+  if (query.yearRange && film.year && (film.year < query.yearRange[0] || film.year > query.yearRange[1])) {
+    return `${film.title}${yrLabel} released in ${film.year} — ${query.yearRange[0]}–${query.yearRange[1]} releases only!`;
+  }
+  if (query.titleIncludesAny && query.titleIncludesAny.length > 0) {
+    const sample = query.titleIncludesAny
+      .slice(0, 3)
+      .map((w) => `"${w[0].toUpperCase()}${w.slice(1)}"`)
+      .join(' / ');
+    return `${film.title}${yrLabel} doesn’t contain ${sample} in the title!`;
+  }
+  if (query.hasNumberInTitle) {
+    return `${film.title}${yrLabel} doesn’t have a number in its title!`;
+  }
+  if (query.isSequel) {
+    return `${film.title}${yrLabel} isn’t a Telugu sequel / Part 2!`;
   }
   if (query.actor) {
     return `${film.title}${yrLabel} is a Telugu film, but doesn’t star ${query.actor}!`;

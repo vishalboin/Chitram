@@ -386,7 +386,7 @@ test('Master Telugu Cinema Catalog packs 8,700+ Telugu films, 5,200+ dubbed film
   }
 });
 
-test('Day 3 edition validates all 7 rounds, heroine characters, one-word M titles, director mismatches, and deep catalog cuts', () => {
+test('Day 3 edition validates all 7 rounds, Prema/Love title theme, 2000s era, heroine characters, and director mismatches', () => {
   assert.equal(DAY_3_EDITION.editionNumber, 3);
   assert.equal(DAY_3_EDITION.editionCode, '#003');
   const [r1, r2, r3, r4, r5, r6, r7] = DAY_3_EDITION.rounds;
@@ -394,9 +394,9 @@ test('Day 3 edition validates all 7 rounds, heroine characters, one-word M title
   assert.ok(r1.answers.length >= 90, `Expected Nagarjuna >= 90 films, got ${r1.answers.length}`);
   assert.ok(r2.answers.length >= 180, `Expected Mani Sharma >= 180 films, got ${r2.answers.length}`);
   assert.ok(r3.answers.length >= 180, `Expected One-word M >= 180 films, got ${r3.answers.length}`);
-  assert.ok(r4.answers.length >= 110, `Expected Suresh Productions >= 110 films, got ${r4.answers.length}`);
+  assert.ok(r4.answers.length >= 120, `Expected Prema/Love >= 120 films, got ${r4.answers.length}`);
   assert.ok(r5.answers.length >= 45, `Expected Heroines >= 45 characters, got ${r5.answers.length}`);
-  assert.ok(r6.answers.length >= 170, `Expected 2018 >= 170 films, got ${r6.answers.length}`);
+  assert.ok(r6.answers.length >= 500, `Expected 2000s Era >= 500 films, got ${r6.answers.length}`);
   assert.ok(r7.answers.length >= 90, `Expected K. Raghavendra Rao >= 90 films, got ${r7.answers.length}`);
 
   // Routine & Cinephile & Cult & Banisa answers
@@ -412,9 +412,12 @@ test('Day 3 edition validates all 7 rounds, heroine characters, one-word M title
   assert.equal(magadheera.valid, true);
   if (magadheera.valid) assert.equal(magadheera.tier, 'routine');
 
-  const eega = evaluateGuess('Eega', r4, GLOBAL_DUBBED_TRAPS);
-  assert.equal(eega.valid, true);
-  if (eega.valid) assert.equal(eega.tier, 'routine');
+  const tholiprema = evaluateGuess('Tholi Prema', r4, GLOBAL_DUBBED_TRAPS);
+  assert.equal(tholiprema.valid, true);
+  if (tholiprema.valid) assert.equal(tholiprema.tier, 'routine');
+
+  const hundredLove = evaluateGuess('100% Love', r4, GLOBAL_DUBBED_TRAPS);
+  assert.equal(hundredLove.valid, true);
 
   const hasini = evaluateGuess('Hasini', r5, GLOBAL_DUBBED_TRAPS);
   assert.equal(hasini.valid, true);
@@ -424,9 +427,9 @@ test('Day 3 edition validates all 7 rounds, heroine characters, one-word M title
   assert.equal(saroja.valid, true);
   if (saroja.valid) assert.equal(saroja.tier, 'banisa');
 
-  const rangasthalam = evaluateGuess('Rangasthalam', r6, GLOBAL_DUBBED_TRAPS);
-  assert.equal(rangasthalam.valid, true);
-  if (rangasthalam.valid) assert.equal(rangasthalam.tier, 'routine');
+  const pokiri2000s = evaluateGuess('Pokiri', r6, GLOBAL_DUBBED_TRAPS);
+  assert.equal(pokiri2000s.valid, true);
+  if (pokiri2000s.valid) assert.equal(pokiri2000s.tier, 'routine');
 
   const jvas = evaluateGuess('JVAS', r7, GLOBAL_DUBBED_TRAPS);
   assert.equal(jvas.valid, true);
@@ -442,13 +445,17 @@ test('Day 3 edition validates all 7 rounds, heroine characters, one-word M title
   assert.equal(multiWordM.valid, false);
   if (!multiWordM.valid) assert.equal(multiWordM.isTrap, true);
 
+  const bommarilluNotLoveWord = evaluateGuess('Bommarillu', r4, GLOBAL_DUBBED_TRAPS);
+  assert.equal(bommarilluNotLoveWord.valid, false);
+  if (!bommarilluNotLoveWord.valid) assert.equal(bommarilluNotLoveWord.isTrap, true);
+
   const actressNotChar = evaluateGuess('Samantha', r5, GLOBAL_DUBBED_TRAPS);
   assert.equal(actressNotChar.valid, false);
   if (!actressNotChar.valid) assert.match(actressNotChar.reason, /character/i);
 
-  const arjunReddyIn2018 = evaluateGuess('Arjun Reddy', r6, GLOBAL_DUBBED_TRAPS);
-  assert.equal(arjunReddyIn2018.valid, false);
-  if (!arjunReddyIn2018.valid) assert.match(arjunReddyIn2018.reason, /2017/);
+  const rrrNot2000s = evaluateGuess('RRR', r6, GLOBAL_DUBBED_TRAPS);
+  assert.equal(rrrNot2000s.valid, false);
+  if (!rrrNot2000s.valid) assert.match(rrrNot2000s.reason, /2000–2009/);
 
   const wrongDirector = evaluateGuess('Pokiri', r7, GLOBAL_DUBBED_TRAPS);
   assert.equal(wrongDirector.valid, false);
@@ -458,9 +465,19 @@ test('Day 3 edition validates all 7 rounds, heroine characters, one-word M title
   }
 });
 
-test('Dynamic catalog engine drafts balanced 7-reel editions instantaneously and deterministically by Party Reel seed', () => {
+test('Dynamic catalog engine drafts crowd-accessible 7-reel editions without rare composers, studios, or single-year prompts', () => {
   const poolStats = getDynamicCatalogPoolStats();
-  assert.ok(poolStats.totalTemplates >= 100, `Expected >= 100 dynamic templates, got ${poolStats.totalTemplates}`);
+  assert.ok(poolStats.totalTemplates >= 80, `Expected >= 80 accessible templates, got ${poolStats.totalTemplates}`);
+
+  const bannedComposers = [
+    'Vidyasagar',
+    'Sai Karthik',
+    'S. Rajeswara Rao',
+    'Ghantasala',
+    'K. V. Mahadevan',
+    'K. Chakravarthy',
+    'Vandemataram Srinivas',
+  ];
 
   const t0 = performance.now();
   const draftA1 = draftDynamicEdition({ seed: 'RL-PARTY1' });
@@ -484,11 +501,17 @@ test('Dynamic catalog engine drafts balanced 7-reel editions instantaneously and
     assert.equal(draftA1.promptKeys.includes(key), false, `Draft B repeated ${key}`);
   }
 
-  // Every dynamically drafted round must have plenty of calibrated answers and a valid top pick
-  for (const edition of [draftA1.edition, draftB.edition]) {
-    for (const r of edition.rounds) {
-      assert.ok(r.answers.length >= 14, `Dynamic round ${r.shortLabel} has too few answers: ${r.answers.length}`);
+  // Verify 25 random drafted seeds never emit single-year, studio, or obscure composer prompts
+  for (let i = 0; i < 25; i++) {
+    const draft = i === 0 ? draftA1 : i === 1 ? draftB : draftDynamicEdition({ seed: `CHECK-${i}` });
+    for (const r of draft.edition.rounds) {
+      assert.ok(r.answers.length >= 7, `Dynamic round ${r.shortLabel} has too few answers: ${r.answers.length}`);
       assert.ok(r.mostObviousPick.length > 0);
+      assert.equal(r.catalogQuery?.year, undefined, `Should not generate hard single-year question: ${r.prompt}`);
+      assert.equal(r.catalogQuery?.studio, undefined, `Should not generate hard studio question: ${r.prompt}`);
+      for (const banned of bannedComposers) {
+        assert.notEqual(r.catalogQuery?.composer, banned, `Should not generate rare composer question: ${banned}`);
+      }
       const res = evaluateGuess(r.mostObviousPick, r, GLOBAL_DUBBED_TRAPS);
       assert.equal(res.valid, true, `mostObviousPick ${r.mostObviousPick} should validate in ${r.shortLabel}`);
     }

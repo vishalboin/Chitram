@@ -19,93 +19,196 @@ interface DynamicPromptTemplate {
   curatedRound?: RoundPrompt;
 }
 
-const LEAD_STARS: Array<{ name: string; label: string; aliases?: string[]; altTrap?: string }> = [
-  { name: 'Chiranjeevi', label: 'Chiranjeevi', aliases: ['megastar', 'chiru'], altTrap: 'Balakrishna' },
-  { name: 'Nandamuri Balakrishna', label: 'Nandamuri Balakrishna', aliases: ['balayya', 'nbk', 'natasimham'], altTrap: 'Chiranjeevi' },
-  { name: 'Nagarjuna', label: 'Nagarjuna Akkineni', aliases: ['nag', 'yuva samrat'], altTrap: 'Venkatesh' },
-  { name: 'Venkatesh', label: 'Venkatesh Daggubati', aliases: ['venky', 'victory venkatesh'], altTrap: 'Nagarjuna' },
-  { name: 'Mahesh Babu', label: 'Mahesh Babu', aliases: ['superstar', 'prince', 'mb'], altTrap: 'Pawan Kalyan' },
-  { name: 'Pawan Kalyan', label: 'Pawan Kalyan', aliases: ['pk', 'power star', 'pspk'], altTrap: 'Mahesh Babu' },
-  { name: 'Allu Arjun', label: 'Allu Arjun', aliases: ['bunny', 'icon star', 'aa'], altTrap: 'Ram Charan' },
-  { name: 'Prabhas', label: 'Prabhas', aliases: ['rebel star', 'darling'], altTrap: 'Allu Arjun' },
-  { name: 'Jr. NTR', label: 'Jr. NTR', aliases: ['tarak', 'young tiger', 'ntr'], altTrap: 'Ram Charan' },
-  { name: 'Ravi Teja', label: 'Ravi Teja', aliases: ['mass maharaja'], altTrap: 'Gopichand' },
-  { name: 'Nani', label: 'Nani', aliases: ['natural star'], altTrap: 'Sharwanand' },
-  { name: 'Rajendra Prasad', label: 'Rajendra Prasad', aliases: ['nata kireeti'], altTrap: 'Naresh' },
-  { name: 'Jagapathi Babu', label: 'Jagapathi Babu', aliases: ['jaggu bhai'], altTrap: 'Srikanth' },
-  { name: 'Srikanth', label: 'Meka Srikanth', aliases: ['srikanth'], altTrap: 'Jagapathi Babu' },
-  { name: 'Allari Naresh', label: 'Allari Naresh', aliases: ['allari naresh'], altTrap: 'Sunil' },
-  { name: 'N. T. Rama Rao', label: 'N. T. Rama Rao (Sr. NTR)', aliases: ['sr ntr', 'anna garu', 'viswa vikhyatha'], altTrap: 'ANR' },
-  { name: 'Akkineni Nageswara Rao', label: 'Akkineni Nageswara Rao (ANR)', aliases: ['anr', 'nageswara rao'], altTrap: 'Sr. NTR' },
-  { name: 'Krishna', label: 'Superstar Krishna', aliases: ['ghattamaneni krishna', 'superstar krishna'], altTrap: 'Sobhan Babu' },
-  { name: 'Sobhan Babu', label: 'Sobhan Babu', aliases: ['soban babu', 'nata bhushana'], altTrap: 'Krishna' },
-  { name: 'Krishnam Raju', label: 'Krishnam Raju', aliases: ['rebel star krishnam raju'], altTrap: 'N. T. Rama Rao' },
-  { name: 'Mohan Babu', label: 'Mohan Babu', aliases: ['collection king'], altTrap: 'Chiranjeevi' },
-  { name: 'Anushka Shetty', label: 'Anushka Shetty', aliases: ['sweety', 'anushka'], altTrap: 'Samantha' },
-  { name: 'Samantha', label: 'Samantha Ruth Prabhu', aliases: ['sam', 'samantha'], altTrap: 'Anushka Shetty' },
-  { name: 'Soundarya', label: 'Soundarya', aliases: ['soundarya'], altTrap: 'Vijayashanti' },
-  { name: 'Vijayashanti', label: 'Vijayashanti', aliases: ['lady amitabh'], altTrap: 'Soundarya' },
-  { name: 'Sharwanand', label: 'Sharwanand', aliases: ['sharwa'], altTrap: 'Nani' },
-  { name: 'Nithiin', label: 'Nithiin', aliases: ['nitin'], altTrap: 'Ram Pothineni' },
-  { name: 'Gopichand', label: 'Gopichand', aliases: ['macho star'], altTrap: 'Ravi Teja' },
-  { name: 'Sunil', label: 'Sunil', aliases: ['sunil'], altTrap: 'Allari Naresh' },
-  { name: 'Suman', label: 'Suman', aliases: ['suman'], altTrap: 'Bhanu Chander' },
-  { name: 'Prakash Raj', label: 'Prakash Raj', aliases: ['prakash raj'], altTrap: 'Kota Srinivasa Rao' },
-  { name: 'Brahmanandam', label: 'Brahmanandam', aliases: ['brahmi', 'hasya brahma'], altTrap: 'Ali' },
+/**
+ * Household Telugu stars — every regular Telugu moviegoer can immediately name 2–5 hits,
+ * while true cinephiles & banisas can dig up early/cult/forgotten deep cuts.
+ */
+const LEAD_STARS: Array<{ name: string; label: string; aliases?: string[] }> = [
+  { name: 'Chiranjeevi', label: 'Chiranjeevi', aliases: ['megastar', 'chiru'] },
+  { name: 'Nandamuri Balakrishna', label: 'Nandamuri Balakrishna', aliases: ['balayya', 'nbk', 'natasimham'] },
+  { name: 'Nagarjuna', label: 'Nagarjuna Akkineni', aliases: ['nag', 'yuva samrat'] },
+  { name: 'Venkatesh', label: 'Venkatesh Daggubati', aliases: ['venky', 'victory venkatesh'] },
+  { name: 'Mahesh Babu', label: 'Mahesh Babu', aliases: ['superstar', 'prince', 'mb'] },
+  { name: 'Pawan Kalyan', label: 'Pawan Kalyan', aliases: ['pk', 'power star', 'pspk'] },
+  { name: 'Allu Arjun', label: 'Allu Arjun', aliases: ['bunny', 'icon star', 'aa'] },
+  { name: 'Prabhas', label: 'Prabhas', aliases: ['rebel star', 'darling'] },
+  { name: 'Jr. NTR', label: 'Jr. NTR', aliases: ['tarak', 'young tiger', 'ntr'] },
+  { name: 'Ram Charan', label: 'Ram Charan', aliases: ['mega power star', 'global star'] },
+  { name: 'Ravi Teja', label: 'Ravi Teja', aliases: ['mass maharaja'] },
+  { name: 'Nani', label: 'Nani', aliases: ['natural star'] },
+  { name: 'Vijay Deverakonda', label: 'Vijay Deverakonda', aliases: ['rowdy', 'vd'] },
+  { name: 'Naga Chaitanya', label: 'Naga Chaitanya', aliases: ['chay'] },
+  { name: 'Ram Pothineni', label: 'Ram Pothineni', aliases: ['rapo'] },
+  { name: 'Rajendra Prasad', label: 'Rajendra Prasad', aliases: ['nata kireeti'] },
+  { name: 'Jagapathi Babu', label: 'Jagapathi Babu', aliases: ['jaggu bhai'] },
+  { name: 'Sharwanand', label: 'Sharwanand', aliases: ['sharwa'] },
+  { name: 'Nithiin', label: 'Nithiin', aliases: ['nitin'] },
+  { name: 'Gopichand', label: 'Gopichand', aliases: ['macho star'] },
+  { name: 'Anushka Shetty', label: 'Anushka Shetty', aliases: ['sweety', 'anushka'] },
+  { name: 'Samantha', label: 'Samantha Ruth Prabhu', aliases: ['sam', 'samantha'] },
+  { name: 'Kajal Aggarwal', label: 'Kajal Aggarwal', aliases: ['kajal'] },
+  { name: 'Tamannaah Bhatia', label: 'Tamannaah Bhatia', aliases: ['tamannaah', 'tamanna'] },
+  { name: 'Rashmika Mandanna', label: 'Rashmika Mandanna', aliases: ['rashmika'] },
+  { name: 'Soundarya', label: 'Soundarya', aliases: ['soundarya'] },
+  { name: 'Vijayashanti', label: 'Vijayashanti', aliases: ['lady amitabh'] },
+  { name: 'N. T. Rama Rao', label: 'N. T. Rama Rao (Sr. NTR)', aliases: ['sr ntr', 'anna garu'] },
+  { name: 'Akkineni Nageswara Rao', label: 'Akkineni Nageswara Rao (ANR)', aliases: ['anr', 'nageswara rao'] },
+  { name: 'Krishna', label: 'Superstar Krishna', aliases: ['ghattamaneni krishna', 'superstar krishna'] },
+  { name: 'Prakash Raj', label: 'Prakash Raj', aliases: ['prakash raj'] },
+  { name: 'Brahmanandam', label: 'Brahmanandam', aliases: ['brahmi', 'hasya brahma'] },
 ];
 
+/**
+ * Mainstream Telugu music directors with widely known chartbusters.
+ * Excludes niche/archival-only composers like Vidyasagar or S. Rajeswara Rao.
+ */
 const COMPOSERS: Array<{ name: string; label: string; rival: string; rivalFilms: string[] }> = [
-  { name: 'Mani Sharma', label: 'Mani Sharma', rival: 'Devi Sri Prasad', rivalFilms: ['pushpa', 'rangasthalam', 'arya'] },
-  { name: 'M. M. Keeravani', label: 'M. M. Keeravani', rival: 'Mani Sharma', rivalFilms: ['pokiri', 'athadu', 'okkadu'] },
-  { name: 'Devi Sri Prasad', label: 'Devi Sri Prasad', rival: 'Thaman S', rivalFilms: ['ala vaikunthapurramuloo', 'dookudu', 'akhanda'] },
+  { name: 'Devi Sri Prasad', label: 'Devi Sri Prasad (DSP)', rival: 'Thaman S', rivalFilms: ['ala vaikunthapurramuloo', 'dookudu', 'akhanda'] },
   { name: 'Thaman S', label: 'Thaman S', rival: 'Devi Sri Prasad', rivalFilms: ['pushpa', 'rangasthalam', 'bommarillu'] },
-  { name: 'Ilaiyaraaja', label: 'Ilaiyaraaja', rival: 'M. M. Keeravani', rivalFilms: ['rrr', 'baahubali', 'magadheera'] },
+  { name: 'M. M. Keeravani', label: 'M. M. Keeravani', rival: 'Mani Sharma', rivalFilms: ['pokiri', 'athadu', 'okkadu'] },
+  { name: 'Mani Sharma', label: 'Mani Sharma', rival: 'Devi Sri Prasad', rivalFilms: ['pushpa', 'rangasthalam', 'arya'] },
+  { name: 'Mickey J. Meyer', label: 'Mickey J. Meyer', rival: 'Devi Sri Prasad', rivalFilms: ['arya', 'pushpa', 'rangasthalam'] },
+  { name: 'Anup Rubens', label: 'Anup Rubens', rival: 'Devi Sri Prasad', rivalFilms: ['srimanthudu', 'mirchi'] },
   { name: 'Koti', label: 'Koti', rival: 'Mani Sharma', rivalFilms: ['pokiri', 'athadu', 'khaleja'] },
   { name: 'Chakri', label: 'Chakri', rival: 'Devi Sri Prasad', rivalFilms: ['arya', 'varsham', 'jalsa'] },
-  { name: 'K. Chakravarthy', label: 'K. Chakravarthy', rival: 'Ilaiyaraaja', rivalFilms: ['geethanjali', 'shiva', 'swathi muthyam'] },
-  { name: 'Vandemataram Srinivas', label: 'Vandemataram Srinivas', rival: 'Mani Sharma', rivalFilms: ['indra', 'okkadu'] },
-  { name: 'Anup Rubens', label: 'Anup Rubens', rival: 'Devi Sri Prasad', rivalFilms: ['srimanthudu', 'mirchi'] },
-  { name: 'K. V. Mahadevan', label: 'K. V. Mahadevan', rival: 'Ilaiyaraaja', rivalFilms: ['geethanjali', 'sagaram'] },
-  { name: 'Ghantasala', label: 'Ghantasala', rival: 'K. V. Mahadevan', rivalFilms: ['sankarabharanam', 'vetagadu'] },
-  { name: 'S. Rajeswara Rao', label: 'S. Rajeswara Rao', rival: 'K. V. Mahadevan', rivalFilms: ['adavi ramudu'] },
-  { name: 'Sai Karthik', label: 'Sai Karthik', rival: 'Thaman S', rivalFilms: ['dookudu', 'race gurram'] },
-  { name: 'Vidyasagar', label: 'Vidyasagar', rival: 'Mani Sharma', rivalFilms: ['pokiri', 'athadu'] },
+  { name: 'Ilaiyaraaja', label: 'Ilaiyaraaja', rival: 'M. M. Keeravani', rivalFilms: ['rrr', 'baahubali', 'magadheera'] },
+  { name: 'R. P. Patnaik', label: 'R. P. Patnaik', rival: 'Devi Sri Prasad', rivalFilms: ['arya', 'bommarillu'] },
+  { name: 'Gopi Sundar', label: 'Gopi Sundar', rival: 'Thaman S', rivalFilms: ['ala vaikunthapurramuloo', 'akhanda'] },
+  { name: 'Bheems Ceciroleo', label: 'Bheems Ceciroleo', rival: 'Thaman S', rivalFilms: ['guntur kaaram', 'akhanda'] },
+  { name: 'Vivek Sagar', label: 'Vivek Sagar', rival: 'Thaman S', rivalFilms: ['dookudu', 'akhanda'] },
 ];
 
+/**
+ * Household Telugu directors where every moviegoer immediately knows multiple hits.
+ */
 const DIRECTORS: Array<{ name: string; label: string }> = [
-  { name: 'K. Raghavendra Rao', label: 'K. Raghavendra Rao' },
-  { name: 'Dasari Narayana Rao', label: 'Dasari Narayana Rao' },
-  { name: 'Kodi Ramakrishna', label: 'Kodi Ramakrishna' },
-  { name: 'A. Kodandarami Reddy', label: 'A. Kodandarami Reddy' },
-  { name: 'E. V. V. Satyanarayana', label: 'E. V. V. Satyanarayana' },
-  { name: 'K. Viswanath', label: 'K. Viswanath' },
-  { name: 'S. V. Krishna Reddy', label: 'S. V. Krishna Reddy' },
-  { name: 'Ram Gopal Varma', label: 'Ram Gopal Varma' },
-  { name: 'Puri Jagannadh', label: 'Puri Jagannadh' },
-  { name: 'Krishna Vamsi', label: 'Krishna Vamsi' },
-  { name: 'Vamsy', label: 'Vamsy' },
-  { name: 'Bapu', label: 'Bapu' },
-  { name: 'Jandhyala', label: 'Jandhyala' },
-  { name: 'Srinu Vaitla', label: 'Srinu Vaitla' },
-  { name: 'B. Gopal', label: 'B. Gopal' },
-  { name: 'Singeetam Srinivasa Rao', label: 'Singeetam Srinivasa Rao' },
   { name: 'S. S. Rajamouli', label: 'S. S. Rajamouli' },
   { name: 'Trivikram Srinivas', label: 'Trivikram Srinivas' },
+  { name: 'Sukumar', label: 'Sukumar' },
+  { name: 'Puri Jagannadh', label: 'Puri Jagannadh' },
+  { name: 'Koratala Siva', label: 'Koratala Siva' },
+  { name: 'Boyapati Srinu', label: 'Boyapati Srinu' },
+  { name: 'Anil Ravipudi', label: 'Anil Ravipudi' },
+  { name: 'Harish Shankar', label: 'Harish Shankar' },
+  { name: 'Srinu Vaitla', label: 'Srinu Vaitla' },
+  { name: 'Sekhar Kammula', label: 'Sekhar Kammula' },
+  { name: 'Surender Reddy', label: 'Surender Reddy' },
+  { name: 'V. V. Vinayak', label: 'V. V. Vinayak' },
+  { name: 'K. Raghavendra Rao', label: 'K. Raghavendra Rao' },
+  { name: 'K. Viswanath', label: 'K. Viswanath' },
+  { name: 'Jandhyala', label: 'Jandhyala' },
+  { name: 'Ram Gopal Varma', label: 'Ram Gopal Varma' },
+  { name: 'Krish Jagarlamudi', label: 'Krish Jagarlamudi' },
+  { name: 'Maruthi', label: 'Maruthi' },
+  { name: 'Teja', label: 'Teja' },
+  { name: 'E. V. V. Satyanarayana', label: 'E. V. V. Satyanarayana' },
+  { name: 'Kodi Ramakrishna', label: 'Kodi Ramakrishna' },
+  { name: 'Dasari Narayana Rao', label: 'Dasari Narayana Rao' },
+  { name: 'B. Gopal', label: 'B. Gopal' },
 ];
 
-const STUDIOS: Array<{ name: string; label: string }> = [
-  { name: 'Suresh Productions', label: 'Suresh Productions' },
-  { name: 'Geetha Arts', label: 'Geetha Arts' },
-  { name: 'Sri Venkateswara Creations', label: 'Sri Venkateswara Creations (Dil Raju)' },
-  { name: 'Annapurna Studios', label: 'Annapurna Studios' },
-  { name: 'Vyjayanthi Movies', label: 'Vyjayanthi Movies' },
-  { name: 'Mythri Movie Makers', label: 'Mythri Movie Makers' },
-  { name: 'People Media Factory', label: 'People Media Factory' },
-  { name: 'Sithara Entertainments', label: 'Sithara Entertainments' },
-  { name: 'UV Creations', label: 'UV Creations' },
+const ONE_WORD_LETTERS = ['A', 'B', 'D', 'G', 'J', 'K', 'M', 'P', 'R', 'S', 'T', 'V'];
+
+/**
+ * Fun, crowd-pleasing Title Themes that replace obscure production-studio trivia.
+ */
+const TITLE_THEMES: Array<{
+  key: string;
+  shortLabel: string;
+  prompt: string;
+  placeholder: string;
+  query: CatalogRoundQuery;
+  genericMissHint: string;
+}> = [
+  {
+    key: 'theme:prema-love',
+    shortLabel: '"Prema / Love" Title',
+    prompt: 'Name a Telugu movie with "Prema" or "Love" in the title.',
+    placeholder: 'e.g., Tholi Prema, 100% Love…',
+    query: { titleIncludesAny: ['prema', 'love'] },
+    genericMissHint: 'Title must contain the word "Prema" or "Love" — try another romance hit!',
+  },
+  {
+    key: 'theme:number',
+    shortLabel: 'Number in Title',
+    prompt: 'Name a Telugu movie with a number in the title (e.g. Pushpa 2, RX 100).',
+    placeholder: 'e.g., Baahubali 2, 100% Love…',
+    query: { hasNumberInTitle: true },
+    genericMissHint: 'Title needs a number in it (e.g., Pushpa 2, 100% Love, RX 100)!',
+  },
+  {
+    key: 'theme:sequel',
+    shortLabel: 'Telugu Sequel',
+    prompt: 'Name a Telugu sequel or Part 2 movie (e.g. Pushpa 2, Tillu Square).',
+    placeholder: 'e.g., Baahubali 2, F3, Kick 2…',
+    query: { isSequel: true },
+    genericMissHint: 'Needs to be an original Telugu sequel / Part 2 — try another!',
+  },
+  {
+    key: 'theme:reddy-raju-naidu',
+    shortLabel: 'Reddy / Raju / Naidu',
+    prompt: 'Name a Telugu movie with "Reddy", "Raju", or "Naidu" in the title.',
+    placeholder: 'e.g., Arjun Reddy, Bobbili Raja…',
+    query: { titleIncludesAny: ['reddy', 'raju', 'naidu', 'rao'] },
+    genericMissHint: 'Title must include Reddy, Raju, Naidu, or Rao!',
+  },
+  {
+    key: 'theme:family-title',
+    shortLabel: 'Family Word Title',
+    prompt: 'Name a Telugu movie with a family word in the title (Nanna, Amma, Mama, Alludu, Mogudu).',
+    placeholder: 'e.g., Hi Nanna, Venky Mama…',
+    query: { titleIncludesAny: ['nanna', 'amma', 'mama', 'alludu', 'mogudu', 'thammudu', 'anna', 'annayya', 'pellam'] },
+    genericMissHint: 'Title needs a family word like Nanna, Amma, Mama, Alludu, or Mogudu!',
+  },
+  {
+    key: 'theme:pelli-kalyanam',
+    shortLabel: '"Pelli / Kalyanam" Title',
+    prompt: 'Name a Telugu movie with "Pelli" or "Kalyanam" in the title.',
+    placeholder: 'e.g., Pelli Choopulu, Pelli Sandadi…',
+    query: { titleIncludesAny: ['pelli', 'kalyanam'] },
+    genericMissHint: 'Title must contain "Pelli" or "Kalyanam"!',
+  },
 ];
 
-const ONE_WORD_LETTERS = ['A', 'B', 'D', 'G', 'J', 'K', 'M', 'N', 'P', 'R', 'S', 'V'];
+/**
+ * Broad, approachable Telugu cinema eras/decades (instead of pinpoint single-year trivia).
+ */
+const DECADE_ERAS: Array<{
+  key: string;
+  shortLabel: string;
+  prompt: string;
+  placeholder: string;
+  yearRange: [number, number];
+}> = [
+  {
+    key: 'era:2020s',
+    shortLabel: '2020s Era (2020–25)',
+    prompt: 'Name a Telugu movie from the 2020s (2020–2025).',
+    placeholder: 'Type any 2020–2025 Telugu movie…',
+    yearRange: [2020, 2025],
+  },
+  {
+    key: 'era:2010s',
+    shortLabel: '2010s Era (2010–19)',
+    prompt: 'Name a Telugu movie from the 2010s (2010–2019).',
+    placeholder: 'Type any 2010–2019 Telugu movie…',
+    yearRange: [2010, 2019],
+  },
+  {
+    key: 'era:2000s',
+    shortLabel: '2000s Era (2000–09)',
+    prompt: 'Name a Telugu movie from the 2000s (2000–2009).',
+    placeholder: 'Type any 2000–2009 Telugu movie…',
+    yearRange: [2000, 2009],
+  },
+  {
+    key: 'era:1990s',
+    shortLabel: '1990s Era (1990–99)',
+    prompt: 'Name a Telugu movie from the 1990s (1990–1999).',
+    placeholder: 'Type any 1990–1999 Telugu movie…',
+    yearRange: [1990, 1999],
+  },
+];
 
 const REMAKE_PROMPTS: Array<{ langs: string[]; label: string; prompt: string }> = [
   {
@@ -123,24 +226,16 @@ const REMAKE_PROMPTS: Array<{ langs: string[]; label: string; prompt: string }> 
     label: 'Hindi Remake',
     prompt: 'Name a Telugu movie that is a remake of a Hindi film.',
   },
-  {
-    langs: ['Malayalam', 'Kannada'],
-    label: 'Malayalam/Kannada Remake',
-    prompt: 'Name a Telugu movie that is a remake of a Malayalam or Kannada film.',
-  },
 ];
-
-// Eligible release years (1990–2025, every year verified to have 45+ to 337 Telugu films)
-const RELEASE_YEARS: number[] = Array.from({ length: 36 }, (_, i) => 2025 - i);
 
 // Build categorized prompt templates once
 interface CategorizedPool {
   actors: DynamicPromptTemplate[];
   composers: DynamicPromptTemplate[];
   letters: DynamicPromptTemplate[];
-  studios: DynamicPromptTemplate[];
+  themes: DynamicPromptTemplate[];
   wildcards: DynamicPromptTemplate[];
-  years: DynamicPromptTemplate[];
+  eras: DynamicPromptTemplate[];
   directors: DynamicPromptTemplate[];
 }
 
@@ -157,16 +252,14 @@ function getCategorizedPool(): CategorizedPool {
     placeholder: `Type a ${star.name} movie…`,
     query: { actor: star.name },
     genericMissHint: `Not recognized as a ${star.name} Telugu film — check spelling or try another title!`,
-    traps: [
-      ...(star.aliases
-        ? [
-            {
-              terms: [star.name.toLowerCase(), ...star.aliases],
-              message: `Name the movie title, not ${star.name}’s name or title!`,
-            },
-          ]
-        : []),
-    ],
+    traps: star.aliases
+      ? [
+          {
+            terms: [star.name.toLowerCase(), ...star.aliases],
+            message: `Name the movie title, not ${star.name}’s name or title!`,
+          },
+        ]
+      : [],
   }));
 
   const composers: DynamicPromptTemplate[] = COMPOSERS.map((c) => ({
@@ -180,7 +273,7 @@ function getCategorizedPool(): CategorizedPool {
     traps: [
       {
         terms: [c.name.toLowerCase()],
-        message: `Name a movie he scored, not ${c.name}’s name!`,
+        message: `Name a movie they scored, not ${c.name}’s name!`,
       },
       {
         terms: c.rivalFilms,
@@ -201,30 +294,25 @@ function getCategorizedPool(): CategorizedPool {
     traps: [],
   }));
 
-  const studios: DynamicPromptTemplate[] = STUDIOS.map((s) => ({
-    key: `studio:${s.name}`,
-    category: 'Studio Vault',
-    shortLabel: s.name,
-    prompt: `Name a Telugu movie produced by ${s.label}.`,
-    placeholder: `Type a ${s.name} film…`,
-    query: { studio: s.name },
-    genericMissHint: `Not found in the ${s.name} banner vault — try another production!`,
-    traps: [
-      {
-        terms: [s.name.toLowerCase()],
-        message: `Name a movie produced by the banner, not ${s.name} itself!`,
-      },
-    ],
+  const themes: DynamicPromptTemplate[] = TITLE_THEMES.map((t) => ({
+    key: t.key,
+    category: 'Title Theme',
+    shortLabel: t.shortLabel,
+    prompt: t.prompt,
+    placeholder: t.placeholder,
+    query: t.query,
+    genericMissHint: t.genericMissHint,
+    traps: [],
   }));
 
-  const years: DynamicPromptTemplate[] = RELEASE_YEARS.map((yr) => ({
-    key: `year:${yr}`,
-    category: 'Release Year',
-    shortLabel: `${yr} Release`,
-    prompt: `Name a Telugu movie released in ${yr}.`,
-    placeholder: `Type a ${yr} Telugu movie…`,
-    query: { year: yr },
-    genericMissHint: `Not a recognized ${yr} Telugu theatrical release — check the release year!`,
+  const eras: DynamicPromptTemplate[] = DECADE_ERAS.map((e) => ({
+    key: e.key,
+    category: 'Cinema Era',
+    shortLabel: e.shortLabel,
+    prompt: e.prompt,
+    placeholder: e.placeholder,
+    query: { yearRange: e.yearRange },
+    genericMissHint: `Not recognized as a ${e.yearRange[0]}–${e.yearRange[1]} Telugu film — try another title from that decade!`,
     traps: [],
   }));
 
@@ -239,7 +327,7 @@ function getCategorizedPool(): CategorizedPool {
     traps: [
       {
         terms: [d.name.toLowerCase()],
-        message: `Name a film he directed, not ${d.name}’s name!`,
+        message: `Name a film they directed, not ${d.name}’s name!`,
       },
     ],
   }));
@@ -284,7 +372,7 @@ function getCategorizedPool(): CategorizedPool {
     },
   ];
 
-  cachedPool = { actors, composers, letters, studios, wildcards, years, directors };
+  cachedPool = { actors, composers, letters, themes, wildcards, eras, directors };
   return cachedPool;
 }
 
@@ -311,7 +399,7 @@ function pickFromPool(
   templates: DynamicPromptTemplate[],
   rng: () => number,
   excludeKeys: Set<string>,
-  minAnswers = 22
+  minAnswers = 7
 ): { template: DynamicPromptTemplate; round: Omit<RoundPrompt, 'roundNumber'> } | null {
   const candidates = templates.filter((t) => !excludeKeys.has(t.key));
   const pool = candidates.length > 0 ? candidates : templates;
@@ -341,7 +429,7 @@ function pickFromPool(
 
     // Sort highest-popularity first so mostObviousPick is exact
     const topPick = answers[0]?.canonical ?? 'Unknown';
-    const maxTier: RoundPrompt['maxTier'] = answers.length >= 42 ? 'banisa' : 'cult';
+    const maxTier: RoundPrompt['maxTier'] = answers.length >= 25 ? 'banisa' : 'cult';
 
     return {
       template: tpl,
@@ -380,9 +468,9 @@ export interface DraftEditionOptions {
 }
 
 /**
- * Dynamically drafts a complete, balanced 7-reel Telugu cinema edition straight
- * from the 8,754-film Master Catalog in < 5ms. Deterministic by seed so any
- * Reel Code (?reel=RL-XXXXX) creates identical prompts for party play.
+ * Dynamically drafts a complete, crowd-friendly 7-reel Telugu cinema edition straight
+ * from the 8,754-film Master Catalog. Every round is chosen so regular Telugu
+ * moviegoers immediately know multiple answers, while rare deep cuts earn top points.
  */
 export function draftDynamicEdition(options: DraftEditionOptions = {}): {
   edition: DailyEdition;
@@ -394,15 +482,15 @@ export function draftDynamicEdition(options: DraftEditionOptions = {}): {
   const pool = getCategorizedPool();
   const exclude = new Set(options.excludeKeys ?? []);
 
-  // 7 balanced slots matching Chitram's signature rhythm
+  // 7 balanced, crowd-accessible slots (No obscure single-years, studios, or rare composers)
   const slotPools: Array<{ templates: DynamicPromptTemplate[]; minAnswers: number }> = [
-    { templates: pool.actors, minAnswers: 28 },
-    { templates: pool.composers, minAnswers: 35 },
+    { templates: pool.actors, minAnswers: 14 },
+    { templates: pool.composers, minAnswers: 24 },
     { templates: pool.letters, minAnswers: 45 },
-    { templates: pool.studios, minAnswers: 22 },
-    { templates: pool.wildcards, minAnswers: 35 },
-    { templates: pool.years, minAnswers: 40 },
-    { templates: pool.directors, minAnswers: 14 },
+    { templates: pool.themes, minAnswers: 40 },
+    { templates: pool.wildcards, minAnswers: 30 },
+    { templates: pool.eras, minAnswers: 100 },
+    { templates: pool.directors, minAnswers: 7 },
   ];
 
   const rounds: RoundPrompt[] = [];
@@ -445,9 +533,9 @@ export function getDynamicCatalogPoolStats(): {
     actors: pool.actors.length,
     composers: pool.composers.length,
     letters: pool.letters.length,
-    studios: pool.studios.length,
+    themes: pool.themes.length,
     wildcards: pool.wildcards.length,
-    years: pool.years.length,
+    eras: pool.eras.length,
     directors: pool.directors.length,
   };
   const totalTemplates = Object.values(byCategory).reduce((a, b) => a + b, 0);

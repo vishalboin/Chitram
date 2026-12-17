@@ -35,6 +35,11 @@ export interface CatalogRoundQuery {
   director?: string;
   studio?: string;
   year?: number;
+  yearRange?: [number, number];
   remakeOfLangs?: string[];
+  titleIncludesAny?: string[];
+  hasNumberInTitle?: boolean;
+  isSequel?: boolean;
   constraints?: PromptConstraints;
 }
+

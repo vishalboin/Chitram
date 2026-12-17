@@ -34,9 +34,9 @@ const STATIC_EDITION_KEYS: Record<number, string[]> = {
     'actor:Nagarjuna',
     'composer:Mani Sharma',
     'letter:M',
-    'studio:Suresh Productions',
+    'theme:prema-love',
     'char:heroines',
-    'year:2018',
+    'era:2000s',
     'director:K. Raghavendra Rao',
   ],
 };
