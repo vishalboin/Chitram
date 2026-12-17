@@ -217,6 +217,67 @@ export function CinemaBackdrop({
     let smoothedVel = 0;
     let idleScrollPx = 0;
 
+    // Offscreen caches for heavy full-viewport gradients (rebuilt only on resize or palette shift)
+    const staticBgCanvas = document.createElement('canvas');
+    const staticBgCtx = staticBgCanvas.getContext('2d');
+    const staticVigCanvas = document.createElement('canvas');
+    const staticVigCtx = staticVigCanvas.getContext('2d');
+    let cachedBgKey = '';
+
+    const rebuildStaticLayers = (
+      w: number,
+      h: number,
+      stripLeftVal: number,
+      stripWVal: number,
+      palette: StockPalette,
+      hotStreakActive: boolean
+    ) => {
+      const key = `${w}x${h}:${palette.bgTop}:${hotStreakActive ? 1 : 0}`;
+      if (key === cachedBgKey && staticBgCanvas.width === w && staticBgCanvas.height === h) {
+        return;
+      }
+      cachedBgKey = key;
+
+      staticBgCanvas.width = Math.max(1, w);
+      staticBgCanvas.height = Math.max(1, h);
+      if (staticBgCtx) {
+        const bgGrad = staticBgCtx.createLinearGradient(0, 0, 0, h);
+        bgGrad.addColorStop(0, palette.bgTop);
+        bgGrad.addColorStop(1, palette.bgBottom);
+        staticBgCtx.fillStyle = bgGrad;
+        staticBgCtx.fillRect(0, 0, w, h);
+
+        const tableGlow = staticBgCtx.createRadialGradient(
+          w * 0.5,
+          h * 0.5,
+          40,
+          w * 0.5,
+          h * 0.5,
+          Math.max(stripWVal * 0.62, h * 0.52)
+        );
+        tableGlow.addColorStop(
+          0,
+          hotStreakActive ? 'rgba(235, 178, 66, 0.165)' : palette.frameTint
+        );
+        tableGlow.addColorStop(0.68, 'rgba(20, 19, 25, 0.55)');
+        tableGlow.addColorStop(1, 'rgba(8, 8, 11, 0.92)');
+        staticBgCtx.fillStyle = tableGlow;
+        staticBgCtx.fillRect(stripLeftVal, 0, stripWVal, h);
+      }
+
+      staticVigCanvas.width = Math.max(1, w);
+      staticVigCanvas.height = Math.max(1, h);
+      if (staticVigCtx) {
+        const topBottomVig = staticVigCtx.createLinearGradient(0, 0, 0, h);
+        topBottomVig.addColorStop(0, 'rgba(7, 7, 10, 0.75)');
+        topBottomVig.addColorStop(0.22, 'rgba(7, 7, 10, 0.14)');
+        topBottomVig.addColorStop(0.78, 'rgba(7, 7, 10, 0.14)');
+        topBottomVig.addColorStop(1, 'rgba(7, 7, 10, 0.78)');
+        staticVigCtx.fillStyle = topBottomVig;
+        staticVigCtx.fillRect(0, 0, w, h);
+      }
+    };
+
     const resize = () => {
       width = window.innerWidth;
       height = window.innerHeight;
@@ -225,20 +286,32 @@ export function CinemaBackdrop({
       canvas.style.width = `${width}px`;
       canvas.style.height = `${height}px`;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
+      cachedBgKey = '';
     };
 
     resize();
     window.addEventListener('resize', resize);
 
     let rafId = 0;
+    let idleTimerId = 0;
+    let disposed = false;
     let lastTime = performance.now();
 
-    const drawFrame = (now: number) => {
-      if (!prefersReducedMotion) {
+    const scheduleNext = (activeFx: boolean) => {
+      if (prefersReducedMotion || disposed) return;
+      if (activeFx) {
         rafId = window.requestAnimationFrame(drawFrame);
+      } else {
+        idleTimerId = window.setTimeout(() => {
+          if (!disposed) {
+            rafId = window.requestAnimationFrame(drawFrame);
+          }
+        }, 70);
       }
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
-      lastTime = now;
+    };
+
+    const drawFrame = (now: number) => {
+      if (disposed) return;
 
       const {
         phase: curPhase,
@@ -250,6 +323,18 @@ export function CinemaBackdrop({
 
       const live = liveReelRef?.current;
       const isPlayingOrReveal = curPhase === 'playing' || curPhase === 'reveal';
+      const activeVel = isPlayingOrReveal && live ? live.velocity : 0;
+      const hasActiveFx =
+        activeVel > 0.01 ||
+        smoothedVel > 0.01 ||
+        shockwave.active ||
+        Boolean(pendingBurstRef.current) ||
+        Boolean(isPlayingOrReveal && live?.jammed) ||
+        (urgentNow && curPhase === 'playing') ||
+        curPhase === 'countdown';
+
+      const dt = Math.min(0.08, Math.max(0.001, (now - lastTime) / 1000));
+      lastTime = now;
       const targetFootage =
         isPlayingOrReveal && live ? live.footage : curPhase === 'title' ? 0 : fallbackScore;
       const targetVel = isPlayingOrReveal && live ? live.velocity : 0;
@@ -303,13 +388,6 @@ export function CinemaBackdrop({
 
       const palette = getStockPalette(smoothedFootage, isArchival);
 
-      // 1. DEEP THEATER SURROUND BACKDROP
-      const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
-      bgGrad.addColorStop(0, palette.bgTop);
-      bgGrad.addColorStop(1, palette.bgBottom);
-      ctx.fillStyle = bgGrad;
-      ctx.fillRect(0, 0, width, height);
-
       // Subtle jam vibration on Assam OR faint gate chatter in final 5 seconds
       const jamJitterX = isJammed && !prefersReducedMotion
         ? Math.sin(now * 0.09) * 6
@@ -328,35 +406,28 @@ export function CinemaBackdrop({
         : width >= 600
         ? width - 28
         : width - 6;
-      const stripLeft = (width - stripW) / 2 + jamJitterX;
+      const baseStripLeft = (width - stripW) / 2;
+      const stripLeft = baseStripLeft + jamJitterX;
       const stripRight = stripLeft + stripW;
       const railW = isWide ? 60 : width >= 540 ? 42 : 26;
       const apertureLeft = stripLeft + railW;
       const apertureRight = stripRight - railW;
       const apertureW = apertureRight - apertureLeft;
 
+      // 1. DEEP THEATER SURROUND BACKDROP + TABLE GLOW (Cached offscreen)
+      rebuildStaticLayers(width, height, baseStripLeft, stripW, palette, hotStreak >= 2);
+      if (staticBgCanvas.width > 0) {
+        ctx.drawImage(staticBgCanvas, 0, 0);
+      }
+      if (urgentChatterY !== 0) {
+        ctx.fillStyle = palette.frameTint;
+        ctx.fillRect(stripLeft, urgentChatterY, stripW, height);
+      }
+
       const worldScrollPx =
         curPhase === 'title' || curPhase === 'countdown'
           ? idleScrollPx
           : smoothedFootage * PX_PER_FOOT;
-
-      // Warm backlit projector light-table glow directly behind the translucent 35mm strip
-      const tableGlow = ctx.createRadialGradient(
-        width * 0.5,
-        height * 0.5 + urgentChatterY,
-        40,
-        width * 0.5,
-        height * 0.5 + urgentChatterY,
-        Math.max(stripW * 0.62, height * 0.52)
-      );
-      tableGlow.addColorStop(
-        0,
-        hotStreak >= 2 ? 'rgba(235, 178, 66, 0.165)' : palette.frameTint
-      );
-      tableGlow.addColorStop(0.68, 'rgba(20, 19, 25, 0.55)');
-      tableGlow.addColorStop(1, 'rgba(8, 8, 11, 0.92)');
-      ctx.fillStyle = tableGlow;
-      ctx.fillRect(stripLeft, 0, stripW, height);
 
       // Crisp outer celluloid edges with warm specular bevel
       ctx.strokeStyle = 'rgba(243, 239, 230, 0.18)';
@@ -388,38 +459,32 @@ export function CinemaBackdrop({
       const perfStep = isWide ? 48 : 38;
       const perfW = isWide ? 22 : width >= 540 ? 15 : 10;
       const basePerfH = isWide ? 24 : 18;
-      // Stretch vertically at high drop speed for crisp optical motion blur
       const perfH = basePerfH + smoothedVel * 16;
       const perfOffset = -((worldScrollPx % perfStep) + perfStep) % perfStep;
       const lx = stripLeft + (railW - perfW) / 2;
       const rx = apertureRight + (railW - perfW) / 2;
 
+      // Batch dark cut bevel shadows into one path
+      ctx.fillStyle = '#070709';
+      ctx.beginPath();
       for (let y = perfOffset - perfStep; y < height + perfStep; y += perfStep) {
-        // Stronger backlit glow near center of projector beam, softly fading toward top/bottom edges
+        ctx.roundRect(lx - 1, y - 1, perfW + 2, perfH + 2, 4);
+        ctx.roundRect(rx - 1, y - 1, perfW + 2, perfH + 2, 4);
+      }
+      ctx.fill();
+
+      // Draw backlit sprocket holes cleanly without redundant save/restore overhead
+      ctx.fillStyle = urgentNow ? 'rgba(220, 90, 90, 0.35)' : palette.sprocketLight;
+      for (let y = perfOffset - perfStep; y < height + perfStep; y += perfStep) {
         const centerDist = Math.abs(y + perfH * 0.5 - height * 0.5) / (height * 0.58);
         const lampFalloff = Math.max(0.28, 1 - centerDist * 0.72);
-
-        // Dark cut bevel shadow
-        ctx.fillStyle = '#070709';
-        ctx.beginPath();
-        ctx.roundRect(lx - 1, y - 1, perfW + 2, perfH + 2, 4);
-        ctx.fill();
-        ctx.beginPath();
-        ctx.roundRect(rx - 1, y - 1, perfW + 2, perfH + 2, 4);
-        ctx.fill();
-
-        // Backlit light shining through each sprocket hole!
-        ctx.save();
         ctx.globalAlpha = lampFalloff * (0.78 + smoothedVel * 0.22);
-        ctx.fillStyle = urgentNow ? 'rgba(220, 90, 90, 0.35)' : palette.sprocketLight;
         ctx.beginPath();
         ctx.roundRect(lx, y, perfW, perfH, 3);
-        ctx.fill();
-        ctx.beginPath();
         ctx.roundRect(rx, y, perfW, perfH, 3);
         ctx.fill();
-        ctx.restore();
       }
+      ctx.globalAlpha = 1;
 
       // 4. DISTINCT INDIVIDUAL 35MM PICTURE FRAMES SCROLLING UPWARD (4-perf = 192px pitch)
       const framePitch = perfStep * 4;
@@ -435,18 +500,8 @@ export function CinemaBackdrop({
         const frameTop = y + barH / 2;
         const frameInnerH = framePitch - barH;
 
-        // Subtle illuminated celluloid picture window inside each 35mm frame
         if (idx >= 0) {
-          const frameGrad = ctx.createLinearGradient(
-            apertureLeft,
-            frameTop,
-            apertureRight,
-            frameTop + frameInnerH
-          );
-          frameGrad.addColorStop(0, 'rgba(255, 250, 240, 0.025)');
-          frameGrad.addColorStop(0.5, palette.frameTint);
-          frameGrad.addColorStop(1, 'rgba(255, 250, 240, 0.02)');
-          ctx.fillStyle = frameGrad;
+          ctx.fillStyle = palette.frameTint;
           ctx.fillRect(apertureLeft + 6, frameTop + 4, apertureW - 12, frameInnerH - 8);
 
           // Crisp corner film-frame registration marks on every celluloid frame
@@ -598,6 +653,7 @@ export function CinemaBackdrop({
         }
       }
 
+      let sparksAlive = false;
       for (let i = 0; i < sparks.length; i++) {
         const s = sparks[i];
         if (!s.active) continue;
@@ -606,6 +662,7 @@ export function CinemaBackdrop({
           s.active = false;
           continue;
         }
+        sparksAlive = true;
         s.x += s.vx * dt;
         s.y += s.vy * dt;
         s.vy += 125 * dt;
@@ -637,19 +694,19 @@ export function CinemaBackdrop({
         ctx.fillRect(0, 0, width, height);
       }
 
-      // Top & bottom cinema aperture shadow so center content pops with WCAG AA legibility
-      const topBottomVig = ctx.createLinearGradient(0, 0, 0, height);
-      topBottomVig.addColorStop(0, 'rgba(7, 7, 10, 0.75)');
-      topBottomVig.addColorStop(0.22, 'rgba(7, 7, 10, 0.14)');
-      topBottomVig.addColorStop(0.78, 'rgba(7, 7, 10, 0.14)');
-      topBottomVig.addColorStop(1, 'rgba(7, 7, 10, 0.78)');
-      ctx.fillStyle = topBottomVig;
-      ctx.fillRect(0, 0, width, height);
+      // Top & bottom cinema aperture shadow (cached offscreen) so center content pops with WCAG AA legibility
+      if (staticVigCanvas.width > 0) {
+        ctx.drawImage(staticVigCanvas, 0, 0);
+      }
+
+      scheduleNext(hasActiveFx || sparksAlive);
     };
 
     rafId = window.requestAnimationFrame(drawFrame);
     return () => {
+      disposed = true;
       window.removeEventListener('resize', resize);
+      window.clearTimeout(idleTimerId);
       window.cancelAnimationFrame(rafId);
     };
   }, [liveReelRef]);

@@ -14,6 +14,7 @@ import {
   savePlayerStats,
 } from './engine/storage';
 import { BackdropBurst, CinemaBackdrop, LiveReelMotion } from './components/CinemaBackdrop';
+import { TollywoodDioramaLayer } from './components/TollywoodDioramaLayer';
 import { Header } from './components/Header';
 import { TitleScreen } from './components/TitleScreen';
 import { FilmLeaderCountdown } from './components/FilmLeaderCountdown';
@@ -384,6 +385,9 @@ export default function App() {
           burst={burst}
           liveReelRef={liveReelRef}
         />
+
+        {/* Subtle Isometric Tollywood Miniature Diorama (Mayabazar Prototype) */}
+        <TollywoodDioramaLayer phase={phase} archivalCut={archivalCut} />
 
         {/* Subtle SVG film grain overlay */}
         <div
