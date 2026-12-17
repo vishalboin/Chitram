@@ -13,8 +13,15 @@ import {
   playSprocketPulse,
   playUrgentTick,
 } from '../utils/sound';
-import { useVisualViewport } from '../hooks/useVisualViewport';
 import { LiveReelMotion } from './CinemaBackdrop';
+
+function isTouchOrMobile(): boolean {
+  if (typeof window === 'undefined') return false;
+  return (
+    (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches) ||
+    window.innerWidth < 768
+  );
+}
 
 interface ReelStageProps {
   phase: Extract<GamePhase, 'playing' | 'reveal'>;
@@ -271,7 +278,6 @@ export function ReelStage({
 }: ReelStageProps) {
   // --- PLAY PHASE STATE ---
   const [guess, setGuess] = useState('');
-  const [inputFocused, setInputFocused] = useState(false);
   const [feedback, setFeedback] = useState<{ message: string; isTrap: boolean } | null>(null);
   const [rejectedGuesses, setRejectedGuesses] = useState<string[]>([]);
   const [shakeCount, setShakeCount] = useState(0);
@@ -283,9 +289,6 @@ export function ReelStage({
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     return params.get('autostart') === '1' || reduced;
   });
-
-  const vp = useVisualViewport(inputFocused);
-  const isKeyboardCompact = vp.isKeyboardCompact && phase === 'playing';
 
   const inputRef = useRef<HTMLInputElement | null>(null);
   const timerBarRef = useRef<HTMLDivElement | null>(null);
@@ -330,19 +333,6 @@ export function ReelStage({
     onLiveFootageChange(runningScore, null);
   }, [phase, runningScore, isUrgent, liveReelRef, onLiveFootageChange]);
 
-  // Keep the prompt visible at the top of the screen when iOS/Android opens the virtual keyboard
-  useEffect(() => {
-    if (phase !== 'playing' || !isKeyboardCompact || typeof window === 'undefined') return;
-    const snapToTop = () => {
-      if (window.scrollY > 0) {
-        window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
-      }
-    };
-    snapToTop();
-    const rafId = window.requestAnimationFrame(snapToTop);
-    return () => window.cancelAnimationFrame(rafId);
-  }, [phase, isKeyboardCompact, vp.visibleTop, vp.visibleHeight]);
-
   // Reset per-round play state when entering a new round
   useEffect(() => {
     if (phase !== 'playing') return;
@@ -363,12 +353,12 @@ export function ReelStage({
     const instantStart = shouldSkipAnimation();
     setSlateReady(instantStart);
 
-    const focusTimer =
-      !vp.isTouchDevice && !vp.isMobileWidth
-        ? window.setTimeout(() => {
-            inputRef.current?.focus({ preventScroll: true });
-          }, 50)
-        : null;
+    // Do not open the virtual keyboard automatically on mobile/touch when a question appears
+    const focusTimer = !isTouchOrMobile()
+      ? window.setTimeout(() => {
+          inputRef.current?.focus();
+        }, 50)
+      : null;
 
     if (instantStart) {
       return () => {
@@ -384,7 +374,7 @@ export function ReelStage({
       window.clearTimeout(tReady);
       onUrgencyChange?.(false);
     };
-  }, [phase, round.id, round.roundNumber, onUrgencyChange, vp.isTouchDevice, vp.isMobileWidth]);
+  }, [phase, round.id, round.roundNumber, onUrgencyChange]);
 
   // 60fps Timer bar during 'playing' + 1-second mechanical tick in final 5 seconds
   useEffect(() => {
@@ -672,7 +662,7 @@ export function ReelStage({
 
     requestAnimationFrame(() => {
       if (inputRef.current) {
-        inputRef.current.focus({ preventScroll: true });
+        inputRef.current.focus();
         inputRef.current.select();
       }
     });
@@ -808,12 +798,7 @@ export function ReelStage({
       : Math.sin(liveRoundFootage * 0.05) * (1.2 + liveVelocity * 2.4);
 
   return (
-    <main
-      data-keyboard-compact={isKeyboardCompact ? 'true' : 'false'}
-      className={`relative z-10 mx-auto flex w-full max-w-[640px] flex-1 flex-col justify-start sm:justify-center sm:px-16 sm:py-6 ${
-        isKeyboardCompact ? 'px-4 pb-2 pt-1' : 'px-5 pb-4 pt-2 sm:px-7'
-      }`}
-    >
+    <main className="relative z-10 mx-auto flex w-full max-w-[640px] flex-1 flex-col justify-start px-5 pb-4 pt-2 sm:justify-center sm:px-16 sm:py-6">
       {/* Subtle urgent crimson edge throb in final 5 seconds */}
       {phase === 'playing' && isUrgent && (
         <div
@@ -822,13 +807,9 @@ export function ReelStage({
         />
       )}
 
-      <div className={`relative flex w-full flex-col ${isKeyboardCompact ? 'gap-2.5' : 'gap-4 sm:gap-6'}`}>
+      <div className="relative flex w-full flex-col gap-4 sm:gap-6">
         {/* 1. CLEAN MINIMAL CINEMA HUD (Persistent across Question & Drop!) */}
-        <div
-          className={`grid grid-cols-[auto_1fr_auto] items-center gap-3 border-b border-[#F3EFE6]/12 sm:gap-4 ${
-            isKeyboardCompact ? 'pb-1.5' : 'pb-3'
-          }`}
-        >
+        <div className="grid grid-cols-[auto_1fr_auto] items-center gap-3 border-b border-[#F3EFE6]/12 pb-3 sm:gap-4">
           <div>
             <div className="font-mono-tabular text-[10px] tracking-[0.18em] text-[#A8A399]">
               REEL
@@ -895,13 +876,7 @@ export function ReelStage({
         </div>
 
         {/* 2. OPEN 35MM PROJECTOR APERTURE (Zero heavy box cards — clean Krillion focus!) */}
-        <div
-          className={`relative flex flex-col ${
-            isKeyboardCompact
-              ? 'min-h-0 justify-start'
-              : 'min-h-[300px] justify-center sm:min-h-[380px]'
-          }`}
-        >
+        <div className="relative flex min-h-[300px] flex-col justify-center sm:min-h-[380px]">
           <AnimatePresence mode="wait">
             {phase === 'playing' ? (
               /* --- STATE A: CLEAN QUESTION FLOATING INSIDE THE BACKLIT 35MM FILM FRAME --- */
@@ -911,9 +886,7 @@ export function ReelStage({
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -44 }}
                 transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-                className={`relative flex flex-col rounded-2xl bg-[#0D0D12]/68 backdrop-blur-[2px] sm:px-8 sm:py-8 ${
-                  isKeyboardCompact ? 'px-3.5 py-3' : 'px-4 py-5'
-                }`}
+                className="relative flex flex-col rounded-2xl bg-[#0D0D12]/68 px-4 py-5 backdrop-blur-[2px] sm:px-8 sm:py-8"
               >
                 {/* Crisp subtle projector gate corner marks */}
                 <span aria-hidden="true" className="pointer-events-none absolute top-2 left-2 h-3 w-3 border-t border-l border-[#E2A83B]/55" />
@@ -939,9 +912,7 @@ export function ReelStage({
                     data-testid="round-timer-seconds"
                     animate={isUrgent ? { scale: [1, 1.1, 1] } : { scale: 1 }}
                     transition={isUrgent ? { duration: 0.7, repeat: Infinity } : { duration: 0.2 }}
-                    className={`shrink-0 font-mono-tabular font-semibold tracking-tight transition-colors ${
-                      isKeyboardCompact ? 'text-lg' : 'text-xl'
-                    } ${
+                    className={`shrink-0 font-mono-tabular text-xl font-semibold tracking-tight transition-colors ${
                       isUrgent
                         ? 'text-[#E06C6C]'
                         : slateReady
@@ -954,7 +925,7 @@ export function ReelStage({
                 </div>
 
                 {/* 60fps Timer Filament */}
-                <div className={`h-[3px] w-full overflow-hidden rounded-full bg-[#F3EFE6]/12 sm:mt-3 ${isKeyboardCompact ? 'mt-1.5' : 'mt-2.5'}`}>
+                <div className="mt-2.5 h-[3px] w-full overflow-hidden rounded-full bg-[#F3EFE6]/12 sm:mt-3">
                   <div
                     ref={timerBarRef}
                     data-testid="round-timer-bar"
@@ -969,15 +940,13 @@ export function ReelStage({
                 {/* Hero Prompt Question */}
                 <h1
                   data-testid="daily-prompt-heading"
-                  className={`font-display leading-[1.13] text-[#F3EFE6] text-balance sm:mt-6 sm:text-[42px] ${
-                    isKeyboardCompact ? 'mt-2.5 text-[23px]' : 'mt-4 text-[28px]'
-                  }`}
+                  className="mt-4 font-display text-[28px] leading-[1.13] text-[#F3EFE6] text-balance sm:mt-6 sm:text-[42px]"
                 >
                   {round.prompt}
                 </h1>
 
                 {/* Input Form */}
-                <form onSubmit={handleSubmit} className={isKeyboardCompact ? 'mt-3' : 'mt-5 sm:mt-6'} noValidate>
+                <form onSubmit={handleSubmit} className="mt-5 sm:mt-6" noValidate>
                   <div
                     key={shakeCount}
                     className={`flex items-stretch gap-2.5 ${shakeCount > 0 ? 'animate-shake' : ''}`}
@@ -990,18 +959,13 @@ export function ReelStage({
                       ref={inputRef}
                       type="text"
                       value={guess}
-                      onFocus={() => setInputFocused(true)}
-                      onBlur={() => setInputFocused(false)}
                       onChange={(e) => handleInputChange(e.target.value)}
                       placeholder={round.placeholder}
                       autoComplete="off"
                       autoCorrect="off"
                       autoCapitalize="words"
                       spellCheck={false}
-                      enterKeyHint="send"
-                      className={`min-w-0 flex-1 rounded-xl border bg-[#0A0A0E]/92 px-3.5 text-base text-[#F3EFE6] placeholder:text-[#96938B]/60 transition-all focus-visible:outline-none sm:px-4 ${
-                        isKeyboardCompact ? 'min-h-[46px]' : 'min-h-[54px]'
-                      } ${
+                      className={`min-h-[54px] min-w-0 flex-1 rounded-xl border bg-[#0A0A0E]/92 px-3.5 text-base text-[#F3EFE6] placeholder:text-[#96938B]/60 transition-all focus-visible:outline-none sm:px-4 ${
                         feedback
                           ? feedback.isTrap
                             ? 'border-[#E2A83B]/80 focus:shadow-[0_0_0_3px_rgba(226,168,59,0.2)]'
@@ -1016,9 +980,7 @@ export function ReelStage({
                       aria-label="Submit guess"
                       whileHover={{ scale: 1.02 }}
                       whileTap={{ scale: 0.96 }}
-                      className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#E2A83B] px-4 text-sm font-semibold text-[#0E0E11] shadow-[0_6px_22px_rgba(226,168,59,0.26)] transition-colors duration-150 hover:bg-[#ebb54f] whitespace-nowrap sm:px-5 ${
-                        isKeyboardCompact ? 'min-h-[46px]' : 'min-h-[54px]'
-                      }`}
+                      className="inline-flex min-h-[54px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#E2A83B] px-4 text-sm font-semibold text-[#0E0E11] shadow-[0_6px_22px_rgba(226,168,59,0.26)] transition-colors duration-150 hover:bg-[#ebb54f] whitespace-nowrap sm:px-5"
                     >
                       <span>Roll</span>
                       <CornerDownLeft className="h-4 w-4" />
@@ -1060,13 +1022,11 @@ export function ReelStage({
                 </form>
 
                 {/* Quiet Give Up Control */}
-                <div className={`${isKeyboardCompact ? 'mt-0.5' : 'mt-2'} flex justify-center`}>
+                <div className="mt-2 flex justify-center">
                   <button
                     type="button"
                     onClick={handleSkip}
-                    className={`inline-flex items-center gap-2 rounded-lg px-4 text-xs font-medium text-[#A8A399] transition-colors hover:bg-[#18181D]/80 hover:text-[#E06C6C] ${
-                      isKeyboardCompact ? 'min-h-[34px] py-1' : 'min-h-[42px] py-2'
-                    }`}
+                    className="inline-flex min-h-[42px] items-center gap-2 rounded-lg px-4 py-2 text-xs font-medium text-[#A8A399] transition-colors hover:bg-[#18181D]/80 hover:text-[#E06C6C]"
                   >
                     <FastForward className="h-3.5 w-3.5" />
                     <span>Give up</span>

@@ -158,17 +158,17 @@ export function PartyLobby({
         </div>
       )}
 
-      {/* Mobile / Tablet dedicated open stage window for idling prop (compact so Play CTAs sit above the fold) */}
+      {/* Mobile / Tablet dedicated open stage window for idling prop */}
       <div
         ref={mobilePreviewRef}
         aria-hidden="true"
-        className="h-28 w-full shrink-0 lg:hidden"
+        className="h-44 w-full shrink-0 lg:hidden"
       />
 
-      {/* Main 3-Zone Theater Lobby (Mobile: Play & Rooms first above the fold; Desktop: Left Identity, Center Prop, Right Play) */}
-      <main className="relative z-20 mx-auto grid w-full max-w-6xl flex-1 grid-cols-1 items-start gap-4 px-4 pb-8 pt-1 lg:grid-cols-[384px_1fr_384px] lg:items-center lg:gap-6 lg:px-8 lg:pt-6">
-        {/* LEFT COLUMN (Desktop) / SECOND (Mobile): Name & Box-Office Progression */}
-        <section className="order-2 rounded-xl border border-[#282830] bg-[#14141A]/95 p-5 shadow-[0_14px_38px_rgba(0,0,0,0.55)] lg:order-1">
+      {/* Main 3-Zone Theater Lobby (Left Identity, Center Open Stage, Right Play & Rooms) */}
+      <main className="relative z-20 mx-auto grid w-full max-w-6xl flex-1 grid-cols-1 items-start gap-5 px-4 pb-8 pt-2 lg:grid-cols-[384px_1fr_384px] lg:items-center lg:gap-6 lg:px-8 lg:pt-6">
+        {/* LEFT COLUMN: Name & Box-Office Progression */}
+        <section className="rounded-xl border border-[#282830] bg-[#14141A]/95 p-5 shadow-[0_14px_38px_rgba(0,0,0,0.55)]">
           <div>
             <label
               htmlFor="party-player-name"
@@ -183,9 +183,7 @@ export function PartyLobby({
               value={playerName}
               onChange={(e) => onChangeName(e.target.value)}
               placeholder="Enter stage name"
-              autoCorrect="off"
-              spellCheck={false}
-              className="mt-1.5 h-11 w-full rounded-lg border border-[#2D2D38] bg-[#0E0E12] px-3.5 text-base font-medium text-[#F3EFE6] placeholder:text-[#636058] focus:border-[#E2A83B] sm:text-sm"
+              className="mt-1.5 h-11 w-full rounded-lg border border-[#2D2D38] bg-[#0E0E12] px-3.5 text-sm font-medium text-[#F3EFE6] placeholder:text-[#636058] focus:border-[#E2A83B]"
             />
           </div>
 
@@ -239,14 +237,14 @@ export function PartyLobby({
         </section>
 
         {/* CENTER SPACER (Leaves open negative space for the live idling Prop animation!) */}
-        <div className="order-3 hidden lg:order-2 lg:flex lg:min-h-[300px] lg:flex-col lg:items-center lg:justify-end lg:pb-2">
+        <div className="hidden lg:flex lg:min-h-[300px] lg:flex-col lg:items-center lg:justify-end lg:pb-2">
           <div className="whitespace-nowrap text-center text-[11px] font-mono-tabular text-[#96938B]">
             12–30s fuse · 9s floor · 600 pts = +1 Ticket
           </div>
         </div>
 
-        {/* RIGHT COLUMN (Desktop) / FIRST (Mobile): Play Now, Host Room, Join Code & Public Rooms */}
-        <section className="order-1 flex flex-col gap-4 rounded-xl border border-[#282830] bg-[#14141A]/95 p-4 shadow-[0_14px_38px_rgba(0,0,0,0.55)] sm:p-5 lg:order-3">
+        {/* RIGHT COLUMN: Play Now, Host Room, Join Code & Public Rooms */}
+        <section className="flex flex-col gap-4 rounded-xl border border-[#282830] bg-[#14141A]/95 p-5 shadow-[0_14px_38px_rgba(0,0,0,0.55)]">
           {/* Table Size Selector */}
           <div>
             <div className="flex items-baseline justify-between">
@@ -361,9 +359,7 @@ export function PartyLobby({
                 value={joinCodeInput}
                 onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
                 placeholder="4-letter code"
-                autoCorrect="off"
-                spellCheck={false}
-                className="h-11 flex-1 rounded-lg border border-[#2D2D38] bg-[#0E0E12] px-3 font-mono-tabular text-base uppercase tracking-widest text-[#F3EFE6] placeholder:normal-case placeholder:tracking-normal placeholder:text-[#636058] focus:border-[#E2A83B] sm:h-10 sm:text-xs"
+                className="h-10 flex-1 rounded-lg border border-[#2D2D38] bg-[#0E0E12] px-3 font-mono-tabular text-xs uppercase tracking-widest text-[#F3EFE6] placeholder:normal-case placeholder:tracking-normal placeholder:text-[#636058] focus:border-[#E2A83B]"
               />
               <button
                 type="submit"
