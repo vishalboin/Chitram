@@ -129,11 +129,92 @@ function resolveStudioIds(name: string): number[] {
   return ids;
 }
 
+// Explicit ghost-duplicate film IDs from scraped records -> canonical blockbuster parent ID
+const GHOST_DUPLICATE_PARENTS: Record<string, string> = {
+  'baahubali-the-conclusion-2017': 'baahubali-2-the-conclusion-2017',
+  'baahubali-da-bigining-2015': 'baahubali-the-beginning-2015',
+  'duvvada-jagannadham-2017': 'dj-duvvada-jagannadham-2017',
+  'pushpa-2021': 'pushpa-the-rise-2021',
+  'pushpa-2-di-rool-2024': 'pushpa-2-the-rule-2024',
+  'devara-2024': 'devara-part-1-2024',
+  'drushyam-2-the-resumption-2021': 'drushyam-2-2021',
+  'skanda-the-attacker-2023': 'skanda-2023',
+  'f2-2019': 'f2-fun-and-frustration-2019',
+  'sr-kalyanamandapam-2021': 'sr-kalyanamandapam-est-1975-2021',
+  'abbaigaru-1993': 'abbayigaru-1993',
+  'naa-peru-soorya-naa-illu-indiyaa-2018': 'naa-peru-surya-2018',
+};
+
+// Build deduplicated film list sorted highest-popularity first, folding ghost duplicates
+// and same-year alias collisions onto their canonical higher-popularity parent film.
+const sortedFilmsByPop: CompactCatalogFilm[] = (() => {
+  const rawSorted = [...catalog.films].sort((a, b) => b.popularity - a.popularity);
+  const byId = new Map<string, CompactCatalogFilm>();
+  const kept: CompactCatalogFilm[] = [];
+  const sameYearKeyToParent = new Map<string, CompactCatalogFilm>();
+
+  const foldIntoParent = (parent: CompactCatalogFilm, ghost: CompactCatalogFilm) => {
+    const merged = new Set<string>([
+      ...(parent.aliases ?? []),
+      ghost.title,
+      ...(ghost.aliases ?? []),
+    ]);
+    merged.delete(parent.title);
+    parent.aliases = Array.from(merged);
+  };
+
+  for (const raw of rawSorted) {
+    const explicitParentId = GHOST_DUPLICATE_PARENTS[raw.id];
+    if (explicitParentId) {
+      const parent = byId.get(explicitParentId);
+      if (parent) {
+        foldIntoParent(parent, raw);
+      }
+      continue;
+    }
+
+    const titleBasic = normalizeBasic(raw.title);
+    const titlePhonetic = normalizeTeluguPhonetic(raw.title);
+    if (raw.year && titleBasic) {
+      const sameYearBasic = `${raw.year}:${titleBasic}`;
+      const sameYearPhon = `${raw.year}:${titlePhonetic}`;
+      const existingParent =
+        sameYearKeyToParent.get(sameYearBasic) || sameYearKeyToParent.get(sameYearPhon);
+      if (existingParent && existingParent.popularity - raw.popularity >= 0.2) {
+        foldIntoParent(existingParent, raw);
+        continue;
+      }
+    }
+
+    const clone: CompactCatalogFilm = {
+      ...raw,
+      ...(raw.aliases ? { aliases: [...raw.aliases] } : {}),
+    };
+    byId.set(clone.id, clone);
+    kept.push(clone);
+
+    if (clone.year) {
+      const terms = clone.aliases ? [clone.title, ...clone.aliases] : [clone.title];
+      for (const term of terms) {
+        const b = normalizeBasic(term);
+        const p = normalizeTeluguPhonetic(term);
+        if (b && !sameYearKeyToParent.has(`${clone.year}:${b}`)) {
+          sameYearKeyToParent.set(`${clone.year}:${b}`, clone);
+        }
+        if (p && !sameYearKeyToParent.has(`${clone.year}:${p}`)) {
+          sameYearKeyToParent.set(`${clone.year}:${p}`, clone);
+        }
+      }
+    }
+  }
+
+  return kept;
+})();
+
 // Keep highest-popularity film per normalized key for O(1) mismatch explanation & fast seeding
 const filmBasicIndex = new Map<string, CompactCatalogFilm>();
 const filmPhoneticIndex = new Map<string, CompactCatalogFilm>();
 const catalogByPhonetic = new Map<string, CompactCatalogFilm[]>();
-const sortedFilmsByPop = [...catalog.films].sort((a, b) => b.popularity - a.popularity);
 
 for (const film of sortedFilmsByPop) {
   const titlePhonetic = normalizeTeluguPhonetic(film.title);
@@ -371,13 +452,16 @@ export function buildRoundAnswersFromCatalog(
  */
 export function findDubbedFilmInCatalog(rawInput: string): CompactDubbedFilm | null {
   const b = normalizeBasic(rawInput);
-  if (b && dubbedBasicIndex.has(b)) {
-    return dubbedBasicIndex.get(b)!;
-  }
   if (b && filmBasicIndex.has(b)) {
     return null;
   }
   const p = normalizeTeluguPhonetic(rawInput);
+  if (p && p.length >= 4 && filmPhoneticIndex.has(p)) {
+    return null;
+  }
+  if (b && dubbedBasicIndex.has(b)) {
+    return dubbedBasicIndex.get(b)!;
+  }
   if (p && p.length >= 4 && dubbedPhoneticIndex.has(p)) {
     return dubbedPhoneticIndex.get(p)!;
   }

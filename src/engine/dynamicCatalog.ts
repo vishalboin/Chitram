@@ -77,9 +77,8 @@ const SLOT_WEIGHTS: Record<1 | 2 | 3 | 4 | 5 | 6 | 7, WeightedSubTypeBucket[]> =
     { subType: 'milestone', weight: 0.52 },
   ],
   7: [
-    { subType: 'casting-twist', weight: 0.42 },
-    { subType: 'remake', weight: 0.23 },
-    { subType: 'director', weight: 0.35, preferCasual: true },
+    { subType: 'casting-twist', weight: 0.65 },
+    { subType: 'remake', weight: 0.35 },
   ],
 };
 

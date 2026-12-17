@@ -362,7 +362,7 @@ test('Master Telugu Cinema Catalog packs 8,700+ Telugu films, 5,200+ dubbed film
   assert.equal(aapad.valid, true);
 
   // Unlisted dubbed films from 5,251-film catalog trigger concise non-Telugu feedback
-  for (const title of ['Mersal', 'Theri', 'Kumbalangi Nights', 'Jawan']) {
+  for (const title of ['Mersal', 'Theri', 'Kumbalangi Nights', 'Dangal']) {
     const res = evaluateGuess(title, d2Balayya, GLOBAL_DUBBED_TRAPS);
     assert.equal(res.valid, false, `Expected ${title} to be flagged as dubbed`);
     if (!res.valid) {
@@ -561,12 +561,12 @@ test('IST daily edition scheduler maps Dec 15-17 IST to #001-#003 and auto-draft
   }
 });
 
-test('Unified Puffer-Party Question Bank packs 240+ pure movie-title prompts with zero examples, composers, vintage actors, or 1-word letter limits', () => {
+test('Unified Puffer-Party Question Bank packs 225+ pure movie-title prompts with zero examples, composers, directors, vintage actors, or 1-word letter limits', () => {
   const bank = getQuestionBank();
   const stats = getQuestionBankStats();
   const partyReady = getPartyReadyQuestions(25);
 
-  assert.ok(stats.totalQuestions >= 240, `Expected >= 240 prompts, got ${stats.totalQuestions}`);
+  assert.ok(stats.totalQuestions >= 225, `Expected >= 225 prompts, got ${stats.totalQuestions}`);
   assert.ok(partyReady.length >= 200, `Expected >= 200 party-ready prompts (>=25 answers), got ${partyReady.length}`);
 
   const bannedVintage = ['Savitri', 'Sobhan Babu', 'Shobhan Babu', 'N. T. Rama Rao', 'Akkineni Nageswara Rao', 'Krishna'];
@@ -575,8 +575,9 @@ test('Unified Puffer-Party Question Bank packs 240+ pure movie-title prompts wit
     // Zero examples in prompts or placeholders
     assert.equal(/e\.g\.|for example/i.test(entry.prompt), false, `Prompt leaked example: ${entry.prompt}`);
     assert.equal(/e\.g\.|for example/i.test(entry.placeholder), false, `Placeholder leaked example: ${entry.placeholder}`);
-    // Zero music directors, production studios, or single-year traps
+    // Zero music directors, film directors, production studios, or single-year traps
     assert.equal(entry.query.composer, undefined, `Should not include music director: ${entry.key}`);
+    assert.equal(entry.query.director, undefined, `Should not include film director: ${entry.key}`);
     assert.equal(entry.query.studio, undefined, `Should not include studio: ${entry.key}`);
     assert.equal(entry.query.year, undefined, `Should not include fragile single year: ${entry.key}`);
     // Starting-letter rounds must NOT restrict to 1-word titles
@@ -594,6 +595,49 @@ test('Unified Puffer-Party Question Bank packs 240+ pure movie-title prompts wit
       const check = evaluateGuess(round.mostObviousPick, round, GLOBAL_DUBBED_TRAPS);
       assert.equal(check.valid, true, `Top pick "${round.mostObviousPick}" failed for ${entry.key}`);
     }
+  }
+
+  // Regression: Kick must pass Hero is a police officer, and original Telugu films colliding
+  // with Hindi/Tamil remakes must never be falsely flagged as "not original Telugu"
+  const copEntry = bank.find((q) => q.key === 'role:cop');
+  assert.ok(copEntry);
+  const copRound = buildRoundFromQuestion(copEntry!, 5)!;
+  const kickCop = evaluateGuess('Kick', copRound, GLOBAL_DUBBED_TRAPS);
+  assert.equal(kickCop.valid, true, 'Kick should validate as a cop-hero Telugu film');
+
+  const horrorEntry = bank.find((q) => q.key === 'genre:horror')!;
+  const horrorRound = buildRoundFromQuestion(horrorEntry, 3)!;
+  const kickInHorror = evaluateGuess('Kick', horrorRound, GLOBAL_DUBBED_TRAPS);
+  assert.equal(kickInHorror.valid, false);
+  if (!kickInHorror.valid) {
+    assert.equal(/not original Telugu/i.test(kickInHorror.reason), false, 'Kick must never be flagged as non-Telugu');
+  }
+
+  // Regression: Ghost duplicate records (Baahubali: The Conclusion, Pushpa, Devara, Duvvada Jagannadham)
+  // must fold into their canonical blockbuster entries and score Casual Audience (routine), never Banisa/Cult!
+  const prabhasEntry = bank.find((q) => q.key === 'star:Prabhas')!;
+  const prabhasRound = buildRoundFromQuestion(prabhasEntry, 1)!;
+  const baahubaliCheck = evaluateGuess('Bahubali The conclusion', prabhasRound, GLOBAL_DUBBED_TRAPS);
+  assert.equal(baahubaliCheck.valid, true);
+  if (baahubaliCheck.valid) {
+    assert.equal(baahubaliCheck.entry.canonical, 'Baahubali 2: The Conclusion');
+    assert.equal(baahubaliCheck.tier, 'routine');
+  }
+
+  const aaEntry = bank.find((q) => q.key === 'star:Allu Arjun')!;
+  const aaRound = buildRoundFromQuestion(aaEntry, 1)!;
+  const pushpaCheck = evaluateGuess('Pushpa', aaRound, GLOBAL_DUBBED_TRAPS);
+  assert.equal(pushpaCheck.valid, true);
+  if (pushpaCheck.valid) {
+    assert.equal(pushpaCheck.entry.canonical, 'Pushpa: The Rise');
+    assert.equal(pushpaCheck.tier, 'routine');
+  }
+
+  const djCheck = evaluateGuess('Duvvada Jagannadham', aaRound, GLOBAL_DUBBED_TRAPS);
+  assert.equal(djCheck.valid, true);
+  if (djCheck.valid) {
+    assert.equal(djCheck.entry.canonical, 'DJ: Duvvada Jagannadham');
+    assert.equal(djCheck.tier, 'routine');
   }
 });
 

@@ -525,32 +525,6 @@ const REMAKE_PROMPTS: Array<{
   },
 ];
 
-const HOUSEHOLD_DIRECTORS: Array<{
-  name: string;
-  label: string;
-  difficulty: QuestionDifficulty;
-}> = [
-  { name: 'S. S. Rajamouli', label: 'S. S. Rajamouli', difficulty: 'casual' },
-  { name: 'Trivikram Srinivas', label: 'Trivikram Srinivas', difficulty: 'casual' },
-  { name: 'Sukumar', label: 'Sukumar', difficulty: 'casual' },
-  { name: 'Puri Jagannadh', label: 'Puri Jagannadh', difficulty: 'casual' },
-  { name: 'Boyapati Srinu', label: 'Boyapati Srinu', difficulty: 'casual' },
-  { name: 'Anil Ravipudi', label: 'Anil Ravipudi', difficulty: 'casual' },
-  { name: 'Sekhar Kammula', label: 'Sekhar Kammula', difficulty: 'casual' },
-  { name: 'Koratala Siva', label: 'Koratala Siva', difficulty: 'casual' },
-  { name: 'Srinu Vaitla', label: 'Srinu Vaitla', difficulty: 'casual' },
-  { name: 'V. V. Vinayak', label: 'V. V. Vinayak', difficulty: 'standard' },
-  { name: 'Harish Shankar', label: 'Harish Shankar', difficulty: 'standard' },
-  { name: 'Surender Reddy', label: 'Surender Reddy', difficulty: 'standard' },
-  { name: 'Krish Jagarlamudi', label: 'Krish Jagarlamudi', difficulty: 'standard' },
-  { name: 'Maruthi', label: 'Maruthi', difficulty: 'standard' },
-  { name: 'Teja', label: 'Teja', difficulty: 'standard' },
-  { name: 'Krishna Vamsi', label: 'Krishna Vamsi', difficulty: 'standard' },
-  { name: 'Ram Gopal Varma', label: 'Ram Gopal Varma', difficulty: 'standard' },
-  { name: 'Gunasekhar', label: 'Gunasekhar', difficulty: 'standard' },
-  { name: 'K. Vijaya Bhaskar', label: 'K. Vijaya Bhaskar', difficulty: 'standard' },
-];
-
 let cachedBank: QuestionBankEntry[] | null = null;
 
 /**
@@ -583,7 +557,7 @@ export function getQuestionBank(): QuestionBankEntry[] {
         },
       ],
       genericMissHint: `Not in ${star.label}’s Telugu filmography.`,
-      minAnswers: 14,
+      minAnswers: 12,
     });
   }
 
@@ -741,7 +715,7 @@ export function getQuestionBank(): QuestionBankEntry[] {
     });
   }
 
-  // REEL 07 — Remakes
+  // REEL 07 — Remakes (Casting twists added from CURATED_PLOTS_AND_MILESTONES above)
   for (const remake of REMAKE_PROMPTS) {
     entries.push({
       key: remake.key,
@@ -756,30 +730,6 @@ export function getQuestionBank(): QuestionBankEntry[] {
       query: { remakeOfLangs: remake.langs },
       genericMissHint: `Not a Telugu remake from ${remake.langs.join('/')}.`,
       minAnswers: 15,
-    });
-  }
-
-  // REEL 07 — Top Household Directors
-  for (const dir of HOUSEHOLD_DIRECTORS) {
-    entries.push({
-      key: `director:${dir.name}`,
-      section: 'casting-directors',
-      reelSlot: 7,
-      subType: 'director',
-      category: 'Director’s Cut',
-      shortLabel: dir.label,
-      prompt: `Name a Telugu movie directed by ${dir.label}.`,
-      placeholder: NEUTRAL_PLACEHOLDER,
-      difficulty: dir.difficulty,
-      query: { director: dir.name },
-      traps: [
-        {
-          terms: [dir.name.toLowerCase()],
-          message: `Name a ${dir.label} film, not the director.`,
-        },
-      ],
-      genericMissHint: `Not directed by ${dir.label}.`,
-      minAnswers: 7,
     });
   }
 
