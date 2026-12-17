@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Bot, HelpCircle, Lock, Users, Volume2, VolumeX } from 'lucide-react';
 import { BOX_OFFICE_AVATARS, isAvatarUnlocked } from '../../data/boxOfficeAvatars';
 import { BoxOfficeAvatarId, PublicRoomSummary } from '../../types/party';
+import { PartyTransportState } from '../../hooks/usePartySocket';
 import { ArenaPropCenterpiece } from './ArenaPropCenterpiece';
 import { BoxOfficeAvatarBadge } from './BoxOfficeAvatarBadge';
 
 interface PartyLobbyProps {
   connected: boolean;
+  transport: PartyTransportState;
   playerName: string;
   onChangeName: (name: string) => void;
   avatarId: BoxOfficeAvatarId;
@@ -26,6 +28,7 @@ interface PartyLobbyProps {
 
 export function PartyLobby({
   connected,
+  transport,
   playerName,
   onChangeName,
   avatarId,
@@ -132,7 +135,13 @@ export function PartyLobby({
           <span aria-hidden="true">·</span>
           <span>HOT POTATO PARTY</span>
           <span aria-hidden="true">·</span>
-          <span>{connected ? 'LIVE SERVER' : 'CONNECTING…'}</span>
+          <span>
+            {connected
+              ? 'LIVE SERVER'
+              : transport === 'offline'
+              ? 'BOTS READY'
+              : 'CONNECTING…'}
+          </span>
         </div>
         <h1 className="mt-1.5 font-display text-5xl tracking-[0.05em] text-[#F3EFE6] sm:text-6xl">
           {titleLabel}
@@ -274,9 +283,8 @@ export function PartyLobby({
             <button
               type="button"
               data-start="true"
-              disabled={!connected}
               onClick={() => onPlaySoloBots(tableSize)}
-              className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-[#E2A83B] px-4 py-2.5 text-sm font-semibold text-[#0E0E11] transition-colors hover:bg-[#ebb54f] disabled:opacity-50 whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[46px] cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#E2A83B] px-4 py-2.5 text-sm font-semibold text-[#0E0E11] shadow-[0_6px_18px_rgba(226,168,59,0.18)] transition-colors hover:bg-[#ebb54f] whitespace-nowrap shrink-0"
             >
               <Bot className="h-4 w-4" />
               <span>Play vs Bots</span>
@@ -285,12 +293,20 @@ export function PartyLobby({
               type="button"
               disabled={!connected}
               onClick={() => onQuickMatch(tableSize)}
-              className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-[#32323D] bg-[#1D1D25] px-4 py-2.5 text-sm font-semibold text-[#F3EFE6] transition-colors hover:border-[#E2A83B]/60 disabled:opacity-50 whitespace-nowrap shrink-0"
+              className="inline-flex min-h-[46px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#3E3E4D] bg-[#1F1F29] px-4 py-2.5 text-sm font-semibold text-[#F3EFE6] transition-colors hover:border-[#E2A83B]/70 hover:bg-[#272734] disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap shrink-0"
             >
               <Users className="h-4 w-4 text-[#E2A83B]" />
               <span>Quick Match</span>
             </button>
           </div>
+
+          {!connected && (
+            <p className="text-[11px] text-[#96938B]">
+              {transport === 'offline'
+                ? 'Live rooms unavailable right now — Play vs Bots works instantly.'
+                : 'Connecting to live multiplayer rooms… Play vs Bots is ready now.'}
+            </p>
+          )}
 
           {/* Host & Join by Code */}
           <div className="border-t border-[#262630] pt-4">
@@ -305,7 +321,7 @@ export function PartyLobby({
                     fillWithBots: false,
                   })
                 }
-                className="inline-flex min-h-[42px] flex-1 items-center justify-center rounded-lg border border-[#32323D] bg-[#181820] px-4 py-2 text-xs font-semibold text-[#F3EFE6] transition-colors hover:border-[#E2A83B]/60 disabled:opacity-50 whitespace-nowrap shrink-0"
+                className="inline-flex min-h-[42px] flex-1 cursor-pointer items-center justify-center rounded-lg border border-[#3E3E4D] bg-[#1C1C25] px-4 py-2 text-xs font-semibold text-[#F3EFE6] transition-colors hover:border-[#E2A83B]/70 hover:bg-[#242430] disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap shrink-0"
               >
                 Host Room
               </button>

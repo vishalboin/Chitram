@@ -12,12 +12,63 @@ async function startServer() {
   const server = http.createServer(app);
   const roomManager = new PartyRoomManager();
 
+  app.use(express.json({ limit: '64kb' }));
+
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, rooms: roomManager.getPublicRoomSummaries().length });
   });
 
   app.get('/api/party/rooms', (_req, res) => {
     res.json({ rooms: roomManager.getPublicRoomSummaries() });
+  });
+
+  app.post('/api/party/session', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const created = roomManager.createHttpSession();
+    res.json(created);
+  });
+
+  app.post('/api/party/message', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const clientId = typeof req.body?.clientId === 'string' ? req.body.clientId : '';
+    const message = req.body?.message;
+    if (!clientId || !roomManager.hasSession(clientId)) {
+      res.status(404).json({ ok: false, error: 'session_not_found' });
+      return;
+    }
+    if (!message || typeof message !== 'object') {
+      res.status(400).json({ ok: false, error: 'invalid_message' });
+      return;
+    }
+    roomManager.handleMessage(clientId, JSON.stringify(message));
+    res.json({ ok: true, events: roomManager.drainImmediate(clientId) });
+  });
+
+  app.get('/api/party/poll', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const clientId = typeof req.query.clientId === 'string' ? req.query.clientId : '';
+    if (!clientId || !roomManager.hasSession(clientId)) {
+      res.status(404).json({ ok: false, error: 'session_not_found' });
+      return;
+    }
+    const ac = new AbortController();
+    res.on('close', () => {
+      if (!res.writableEnded) {
+        ac.abort();
+      }
+    });
+    const events = await roomManager.waitForHttpEvents(clientId, 12_000, ac.signal);
+    if (!res.writableEnded) {
+      res.json({ ok: true, events });
+    }
+  });
+
+  app.post('/api/party/leave', (req, res) => {
+    const clientId = typeof req.body?.clientId === 'string' ? req.body.clientId : '';
+    if (clientId && roomManager.hasSession(clientId)) {
+      roomManager.handleDisconnect(clientId);
+    }
+    res.json({ ok: true });
   });
 
   const wss = new WebSocketServer({ server, path: '/ws/party' });

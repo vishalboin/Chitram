@@ -24,6 +24,7 @@ export function PartyMode({
 }: PartyModeProps) {
   const {
     connected,
+    transport,
     myPlayerId,
     roomState,
     publicRooms,
@@ -74,7 +75,7 @@ export function PartyMode({
 
   // Support ?party=1&autostart=1 to drop straight into a 4-seat Studio Bots match
   useEffect(() => {
-    if (autostartBots && connected && !roomState && !didAutostart) {
+    if (autostartBots && transport !== 'connecting' && !roomState && !didAutostart) {
       setDidAutostart(true);
       send({
         type: 'room:quickplay',
@@ -85,7 +86,7 @@ export function PartyMode({
         soloWithBots: true,
       });
     }
-  }, [autostartBots, connected, roomState, didAutostart, send, playerName, avatarId, propTheme]);
+  }, [autostartBots, transport, roomState, didAutostart, send, playerName, avatarId, propTheme]);
 
   // Keep document.body.dataset.state & partyPhase synchronized for verification & accessibility
   useEffect(() => {
@@ -127,6 +128,7 @@ export function PartyMode({
   return (
     <PartyLobby
       connected={connected}
+      transport={transport}
       playerName={playerName}
       onChangeName={setPlayerName}
       avatarId={avatarId}

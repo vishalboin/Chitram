@@ -31,8 +31,12 @@ import {
 
 interface ClientSession {
   id: string;
-  ws: WebSocket;
+  transport: 'ws' | 'http';
+  ws: WebSocket | null;
   roomCode: string | null;
+  httpQueue: ServerToClientMessage[];
+  pollWaiters: Array<() => void>;
+  lastSeenAtMs: number;
 }
 
 interface InternalRoom {
@@ -62,13 +66,132 @@ export class PartyRoomManager {
   private clients = new Map<string, ClientSession>();
   private rooms = new Map<string, InternalRoom>();
   private nextClientNum = 1;
+  private pruneTimer: NodeJS.Timeout | null = null;
+
+  constructor() {
+    this.pruneTimer = setInterval(() => {
+      this.pruneStaleHttpSessions();
+    }, 15_000);
+    if (typeof this.pruneTimer.unref === 'function') {
+      this.pruneTimer.unref();
+    }
+  }
+
+  public dispose(): void {
+    if (this.pruneTimer) {
+      clearInterval(this.pruneTimer);
+      this.pruneTimer = null;
+    }
+    for (const code of [...this.rooms.keys()]) {
+      this.destroyRoom(code);
+    }
+    for (const client of this.clients.values()) {
+      for (const wake of client.pollWaiters) wake();
+      client.pollWaiters = [];
+    }
+    this.clients.clear();
+  }
 
   public handleConnection(ws: WebSocket): string {
     const id = `pl_${this.nextClientNum++}_${Math.random().toString(36).slice(2, 6)}`;
-    this.clients.set(id, { id, ws, roomCode: null });
-    this.send(ws, { type: 'session:welcome', playerId: id });
-    this.send(ws, { type: 'rooms:list', rooms: this.getPublicRoomSummaries() });
+    const session: ClientSession = {
+      id,
+      transport: 'ws',
+      ws,
+      roomCode: null,
+      httpQueue: [],
+      pollWaiters: [],
+      lastSeenAtMs: Date.now(),
+    };
+    this.clients.set(id, session);
+    this.sendToSession(session, { type: 'session:welcome', playerId: id });
+    this.sendToSession(session, { type: 'rooms:list', rooms: this.getPublicRoomSummaries() });
     return id;
+  }
+
+  public createHttpSession(): { clientId: string; events: ServerToClientMessage[] } {
+    const id = `pl_${this.nextClientNum++}_${Math.random().toString(36).slice(2, 6)}`;
+    const session: ClientSession = {
+      id,
+      transport: 'http',
+      ws: null,
+      roomCode: null,
+      httpQueue: [],
+      pollWaiters: [],
+      lastSeenAtMs: Date.now(),
+    };
+    this.clients.set(id, session);
+    this.sendToSession(session, { type: 'session:welcome', playerId: id });
+    this.sendToSession(session, { type: 'rooms:list', rooms: this.getPublicRoomSummaries() });
+    return {
+      clientId: id,
+      events: this.drainImmediate(id),
+    };
+  }
+
+  public hasSession(clientId: string): boolean {
+    return this.clients.has(clientId);
+  }
+
+  public drainImmediate(clientId: string): ServerToClientMessage[] {
+    const session = this.clients.get(clientId);
+    if (!session) return [];
+    session.lastSeenAtMs = Date.now();
+    if (session.httpQueue.length === 0) return [];
+    const out = session.httpQueue;
+    session.httpQueue = [];
+    return out;
+  }
+
+  public waitForHttpEvents(
+    clientId: string,
+    timeoutMs: number = 12_000,
+    signal?: AbortSignal
+  ): Promise<ServerToClientMessage[]> {
+    const session = this.clients.get(clientId);
+    if (!session) return Promise.resolve([]);
+    session.lastSeenAtMs = Date.now();
+
+    if (session.httpQueue.length > 0) {
+      return Promise.resolve(this.drainImmediate(clientId));
+    }
+
+    return new Promise((resolve) => {
+      let settled = false;
+      let timer: NodeJS.Timeout | null = null;
+
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        if (timer) clearTimeout(timer);
+        if (signal) signal.removeEventListener('abort', finish);
+        const idx = session.pollWaiters.indexOf(finish);
+        if (idx !== -1) session.pollWaiters.splice(idx, 1);
+        resolve(this.drainImmediate(clientId));
+      };
+
+      session.pollWaiters.push(finish);
+      timer = setTimeout(finish, timeoutMs);
+      if (typeof timer.unref === 'function') timer.unref();
+      if (signal) {
+        if (signal.aborted) {
+          finish();
+        } else {
+          signal.addEventListener('abort', finish, { once: true });
+        }
+      }
+    });
+  }
+
+  public pruneStaleHttpSessions(maxIdleMs: number = 45_000): void {
+    const now = Date.now();
+    for (const [id, session] of [...this.clients.entries()]) {
+      if (session.transport !== 'http') continue;
+      if (session.pollWaiters.length > 0) continue;
+      if (now - session.lastSeenAtMs > maxIdleMs) {
+        this.handleDisconnect(id);
+      }
+    }
   }
 
   public handleDisconnect(clientId: string): void {
@@ -77,24 +200,27 @@ export class PartyRoomManager {
     if (session.roomCode) {
       this.leaveRoom(clientId);
     }
+    for (const wake of session.pollWaiters) wake();
+    session.pollWaiters = [];
     this.clients.delete(clientId);
   }
 
   public handleMessage(clientId: string, raw: string): void {
     const session = this.clients.get(clientId);
     if (!session) return;
+    session.lastSeenAtMs = Date.now();
 
     let msg: ClientToServerMessage;
     try {
       msg = JSON.parse(raw) as ClientToServerMessage;
     } catch {
-      this.send(session.ws, { type: 'room:error', message: 'Invalid message format.' });
+      this.sendToSession(session, { type: 'room:error', message: 'Invalid message format.' });
       return;
     }
 
     switch (msg.type) {
       case 'rooms:list':
-        this.send(session.ws, { type: 'rooms:list', rooms: this.getPublicRoomSummaries() });
+        this.sendToSession(session, { type: 'rooms:list', rooms: this.getPublicRoomSummaries() });
         break;
       case 'room:create':
         this.createRoom(clientId, msg.playerName, msg.avatarId, msg.settings);
@@ -139,9 +265,23 @@ export class PartyRoomManager {
     }
   }
 
-  private send(ws: WebSocket, payload: ServerToClientMessage): void {
-    if (ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify(payload));
+  private sendToSession(session: ClientSession, payload: ServerToClientMessage): void {
+    if (session.transport === 'ws') {
+      if (session.ws && session.ws.readyState === WebSocket.OPEN) {
+        session.ws.send(JSON.stringify(payload));
+      }
+      return;
+    }
+
+    // HTTP transport: enqueue a snapshot-safe clone and wake long-poll waiters
+    const cloned = JSON.parse(JSON.stringify(payload)) as ServerToClientMessage;
+    session.httpQueue.push(cloned);
+    if (session.httpQueue.length > 64) {
+      session.httpQueue.splice(0, session.httpQueue.length - 64);
+    }
+    if (session.pollWaiters.length > 0) {
+      const waiters = [...session.pollWaiters];
+      for (const wake of waiters) wake();
     }
   }
 
@@ -152,18 +292,29 @@ export class PartyRoomManager {
     for (const p of room.state.players) {
       if (p.isBot) continue;
       const client = this.clients.get(p.id);
-      if (client && client.ws.readyState === WebSocket.OPEN) {
-        client.ws.send(encoded);
+      if (!client) continue;
+      if (client.transport === 'ws') {
+        if (client.ws && client.ws.readyState === WebSocket.OPEN) {
+          client.ws.send(encoded);
+        }
+      } else {
+        this.sendToSession(client, payload);
       }
     }
   }
 
   private broadcastPublicRooms(): void {
     const rooms = this.getPublicRoomSummaries();
-    const encoded = JSON.stringify({ type: 'rooms:list', rooms } satisfies ServerToClientMessage);
+    const payload: ServerToClientMessage = { type: 'rooms:list', rooms };
+    const encoded = JSON.stringify(payload);
     for (const c of this.clients.values()) {
-      if (!c.roomCode && c.ws.readyState === WebSocket.OPEN) {
-        c.ws.send(encoded);
+      if (c.roomCode) continue;
+      if (c.transport === 'ws') {
+        if (c.ws && c.ws.readyState === WebSocket.OPEN) {
+          c.ws.send(encoded);
+        }
+      } else {
+        this.sendToSession(c, payload);
       }
     }
   }
@@ -262,7 +413,7 @@ export class PartyRoomManager {
     const code = sanitizeRoomCode(rawCode);
     const room = this.rooms.get(code);
     if (!room) {
-      this.send(session.ws, { type: 'room:error', message: `Room ${code || '????'} not found.` });
+      this.sendToSession(session, { type: 'room:error', message: `Room ${code || '????'} not found.` });
       return;
     }
 
@@ -292,7 +443,7 @@ export class PartyRoomManager {
       if (removableBotIdx !== -1) {
         room.state.players.splice(removableBotIdx, 1);
       } else {
-        this.send(session.ws, { type: 'room:error', message: `Room ${code} is full.` });
+        this.sendToSession(session, { type: 'room:error', message: `Room ${code} is full.` });
         return;
       }
     }
@@ -479,7 +630,7 @@ export class PartyRoomManager {
     if (room.state.players.length < 2) {
       const session = this.clients.get(clientId);
       if (session) {
-        this.send(session.ws, {
+        this.sendToSession(session, {
           type: 'room:error',
           message: 'Need at least 2 players (or add a Studio Bot) to start.',
         });
@@ -628,7 +779,7 @@ export class PartyRoomManager {
           kind: 'error',
         };
       }
-      this.send(session.ws, {
+      this.sendToSession(session, {
         type: 'game:reject',
         playerId: clientId,
         reason: res.reason ?? 'Not valid for this prompt.',
