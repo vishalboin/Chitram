@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   Bot,
   Check,
+  ChevronDown,
   Copy,
   Play,
   RotateCcw,
@@ -16,6 +17,8 @@ import {
 } from '../../types/party';
 import { getBoxOfficeAvatar } from '../../data/boxOfficeAvatars';
 import { TIERS } from '../../engine/scoring';
+import { useVisualViewport } from '../../hooks/useVisualViewport';
+import { computeArenaSeatGeometry } from '../../utils/mobileViewport';
 import {
   playPartyMeltdown,
   playPartyPassChime,
@@ -24,6 +27,7 @@ import {
 } from '../../utils/partySound';
 import { ArenaPropCenterpiece, SeatScreenCoord } from './ArenaPropCenterpiece';
 import { BoxOfficeAvatarBadge } from './BoxOfficeAvatarBadge';
+import { CompactMobileStage } from './CompactMobileStage';
 import { TheaterSeat } from './TheaterSeat';
 
 interface PartyArenaProps {
@@ -51,10 +55,14 @@ export function PartyArena({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [bounds, setBounds] = useState({ width: 1440, height: 640 });
   const [guessText, setGuessText] = useState('');
+  const [inputFocused, setInputFocused] = useState(false);
   const [queuedNotice, setQueuedNotice] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
   const [countdownNum, setCountdownNum] = useState(3);
   const [turnElapsedMs, setTurnElapsedMs] = useState(0);
+
+  const vp = useVisualViewport(inputFocused);
+  const isKeyboardCompact = vp.isKeyboardCompact && room.phase !== 'waiting' && room.phase !== 'ended';
 
   const lastSoundPassRef = useRef(0);
   const lastSoundPopRef = useRef(0);
@@ -135,11 +143,12 @@ export function PartyArena({
     }
   }, [room.lastPass, myPlayerId]);
 
-  // Keep input focused & immediately broadcast any pre-typed answer when spotlight arrives
+  // Keep input focused on desktop only (never pop virtual keyboard unexpectedly on touch phones),
+  // and immediately broadcast any pre-typed answer when spotlight arrives
   useEffect(() => {
-    if (room.phase === 'playing') {
+    if (room.phase === 'playing' && !vp.isTouchDevice && !vp.isMobileWidth) {
       window.setTimeout(() => {
-        inputRef.current?.focus();
+        inputRef.current?.focus({ preventScroll: true });
       }, 20);
     }
     if (isMyTurn) {
@@ -149,21 +158,21 @@ export function PartyArena({
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isMyTurn, room.phase, room.roundNumber]);
+  }, [isMyTurn, room.phase, room.roundNumber, vp.isTouchDevice, vp.isMobileWidth]);
 
-  // Global type-anywhere shortcut during playing phase so users can pre-type effortlessly
+  // Global type-anywhere shortcut during playing phase on hardware keyboards
   useEffect(() => {
-    if (room.phase !== 'playing') return;
+    if (room.phase !== 'playing' || vp.isTouchDevice) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (document.activeElement === inputRef.current) return;
       if (e.key.length === 1 && /^[a-zA-Z0-9 '\-]$/.test(e.key)) {
-        inputRef.current?.focus();
+        inputRef.current?.focus({ preventScroll: true });
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [room.phase]);
+  }, [room.phase, vp.isTouchDevice]);
 
   // Trigger audio feedback on pass, stage escalation, meltdown, and victory
   useEffect(() => {
@@ -196,15 +205,17 @@ export function PartyArena({
 
   // Compute elliptical ring coordinates inside seatStageRef with safe margin for taller unboxed mascots & bubbles
   const isCompact = bounds.width < 680;
-  const safePadX = isCompact ? 54 : 120;
-  const safePadYTop = isCompact ? 80 : 98;
-  const safePadYBottom = isCompact ? 68 : 82;
-  const centerX = bounds.width / 2;
-  const centerY = safePadYTop + (bounds.height - safePadYTop - safePadYBottom) * 0.5;
-  const maxRx = Math.max(40, bounds.width / 2 - safePadX);
-  const maxRy = Math.max(44, (bounds.height - safePadYTop - safePadYBottom) * 0.48);
-  const radiusX = Math.min(maxRx, isCompact ? bounds.width * 0.37 : 420);
-  const radiusY = Math.min(maxRy, isCompact ? 198 : 210);
+  const geom = computeArenaSeatGeometry(bounds.width, bounds.height);
+  const {
+    safePadX,
+    safePadYTop,
+    safePadYBottom,
+    centerX,
+    centerY,
+    radiusX,
+    radiusY,
+    propScale,
+  } = geom;
 
   const seatLayout = useMemo(() => {
     const ordered = [...room.players].sort((a, b) => a.seatIndex - b.seatIndex);
@@ -289,8 +300,22 @@ export function PartyArena({
     return `conic-gradient(from 0deg, ${stops.join(', ')})`;
   }, [me?.meterSegs, room.settings.meterTarget]);
 
+  const rootViewportStyle = vp.isMobileWidth
+    ? {
+        position: 'fixed' as const,
+        left: 0,
+        right: 0,
+        top: `${vp.visibleTop}px`,
+        height: `${vp.visibleHeight}px`,
+      }
+    : undefined;
+
   return (
-    <div className="relative flex h-[100dvh] w-full flex-col overflow-hidden bg-[#0E0E11] text-[#F3EFE6]">
+    <div
+      data-keyboard-compact={isKeyboardCompact ? 'true' : 'false'}
+      style={rootViewportStyle}
+      className="relative flex h-[100dvh] w-full flex-col overflow-hidden overscroll-none bg-[#0E0E11] text-[#F3EFE6]"
+    >
       {/* Danger Crimson Edge Vignette shown strictly when hot potato is critical on YOUR seat */}
       {isDangerOnMe && (
         <div
@@ -303,12 +328,18 @@ export function PartyArena({
       )}
 
       {/* Compact Top HUD Strip */}
-      <header className="relative z-30 flex h-14 items-center justify-between gap-3 px-4 sm:px-6">
-        <div className="flex items-center gap-2 shrink-0">
+      <header
+        className={`relative z-30 flex items-center justify-between gap-2 px-3 sm:px-6 ${
+          isKeyboardCompact ? 'h-10 pt-0.5' : 'h-14'
+        }`}
+      >
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <button
             type="button"
             onClick={onLeave}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#2B2B36] bg-[#14141A]/95 px-3 text-xs font-medium text-[#C8C4BA] transition-colors hover:border-[#454554] hover:text-[#F3EFE6] whitespace-nowrap shrink-0"
+            className={`inline-flex items-center gap-1.5 rounded-lg border border-[#2B2B36] bg-[#14141A]/95 px-2.5 text-xs font-medium text-[#C8C4BA] transition-colors hover:border-[#454554] hover:text-[#F3EFE6] whitespace-nowrap shrink-0 ${
+              isKeyboardCompact ? 'min-h-[34px]' : 'min-h-[40px] sm:px-3'
+            }`}
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>Leave</span>
@@ -318,20 +349,42 @@ export function PartyArena({
             type="button"
             onClick={handleCopyCode}
             aria-label={`Copy room code ${room.code}`}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#2B2B36] bg-[#14141A]/95 px-3 font-mono-tabular text-xs font-semibold text-[#E2A83B] transition-colors hover:border-[#E2A83B]/60 whitespace-nowrap shrink-0"
+            className={`inline-flex items-center gap-1.5 rounded-lg border border-[#2B2B36] bg-[#14141A]/95 px-2.5 font-mono-tabular text-xs font-semibold text-[#E2A83B] transition-colors hover:border-[#E2A83B]/60 whitespace-nowrap shrink-0 ${
+              isKeyboardCompact ? 'min-h-[34px]' : 'min-h-[40px] sm:px-3'
+            }`}
           >
             <span>{room.code}</span>
             {copiedCode ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
           </button>
         </div>
 
-        {/* Mute Audio Control */}
-        <div className="flex items-center gap-2 shrink-0">
+        {/* Keyboard Dismiss (when typing on mobile) + Mute Audio Control */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          {isKeyboardCompact && inputFocused && (
+            <button
+              type="button"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                inputRef.current?.blur();
+                setInputFocused(false);
+              }}
+              onClick={() => {
+                inputRef.current?.blur();
+                setInputFocused(false);
+              }}
+              className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-[#2B2B36] bg-[#14141A]/95 px-2.5 text-[11px] font-medium text-[#C8C4BA] hover:text-[#F3EFE6] whitespace-nowrap shrink-0"
+            >
+              <ChevronDown className="h-3.5 w-3.5" />
+              <span>Stage</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={onToggleMute}
             aria-label={muted ? 'Turn sound on' : 'Turn sound off'}
-            className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border border-[#2B2B36] bg-[#14141A]/95 text-[#96938B] transition-colors hover:text-[#F3EFE6]"
+            className={`flex items-center justify-center rounded-lg border border-[#2B2B36] bg-[#14141A]/95 text-[#96938B] transition-colors hover:text-[#F3EFE6] ${
+              isKeyboardCompact ? 'min-h-[34px] min-w-[34px]' : 'min-h-[40px] min-w-[40px]'
+            }`}
           >
             {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
           </button>
@@ -385,8 +438,13 @@ export function PartyArena({
 
         {(room.phase === 'playing' || room.phase === 'pop_freeze' || room.phase === 'prompt_swap') &&
           room.prompt && (
-            <div className="mx-auto rounded-xl border border-[#2B2B36] bg-[#14141A]/95 px-5 py-3 shadow-[0_10px_28px_rgba(0,0,0,0.65)]">
-              <div className="flex items-center justify-center gap-2 text-[11px] font-mono-tabular text-[#96938B]">
+            <div
+              data-testid="party-prompt-card"
+              className={`mx-auto rounded-xl border border-[#2B2B36] bg-[#14141A]/95 shadow-[0_10px_28px_rgba(0,0,0,0.65)] ${
+                isKeyboardCompact ? 'px-3.5 py-2' : 'px-4 py-2.5 sm:px-5 sm:py-3'
+              }`}
+            >
+              <div className="flex items-center justify-center gap-2 text-[10px] font-mono-tabular text-[#96938B] sm:text-[11px]">
                 <span>ROUND {room.roundNumber}</span>
                 <span aria-hidden="true">·</span>
                 <span className="text-[#E2A83B]">{room.prompt.category}</span>
@@ -395,11 +453,15 @@ export function PartyArena({
                   {room.passCountInPrompt}/{room.promptPassCap || Math.max(4, room.players.length * 3)} passes
                 </span>
               </div>
-              <h2 className="mt-1 text-balance text-base font-semibold leading-snug text-[#F3EFE6] sm:text-xl">
+              <h2
+                className={`mt-1 text-balance font-semibold leading-snug text-[#F3EFE6] ${
+                  isKeyboardCompact ? 'text-[15px]' : 'text-base sm:text-xl'
+                }`}
+              >
                 {room.prompt.prompt}
               </h2>
               {room.phase === 'pop_freeze' && room.lastPop && (
-                <div className="mt-1.5 text-xs font-medium text-[#F5B0B0]">
+                <div className="mt-1 text-xs font-medium text-[#F5B0B0]">
                   PRINT MELTED!{' '}
                   {room.lastPop.sampleAnswers.length > 0 && (
                     <span className="text-[#96938B]">
@@ -426,72 +488,90 @@ export function PartyArena({
       {errorMessage && (
         <div
           role="alert"
-          className="relative z-30 mx-auto mt-2 max-w-md rounded-lg border border-[#C84B4B] bg-[#241316] px-3 py-1.5 text-center text-xs text-[#F5B0B0]"
+          className="relative z-30 mx-auto mt-1.5 max-w-md rounded-lg border border-[#C84B4B] bg-[#241316] px-3 py-1.5 text-center text-xs text-[#F5B0B0]"
         >
           {errorMessage}
         </div>
       )}
 
-      {/* Shared Stage: Centerpiece Prop + Elliptical Ring of Theater Seats */}
-      <div ref={seatStageRef} className="pointer-events-none relative z-20 flex-1 overflow-hidden">
-        <ArenaPropCenterpiece
-          phase={room.phase}
-          escalationLevel={room.escalationLevel}
-          sleeping={room.phase === 'waiting'}
-          centerX={centerX}
-          centerY={centerY}
-          width={bounds.width}
-          height={bounds.height}
-          targetCoord={targetCoord}
-          winnerCoord={winnerCoord}
-          lastPass={room.lastPass}
-          lastPop={room.lastPop}
-          scaleFactor={isCompact ? 0.56 : 1.04}
+      {/* Shared Stage: Full Theatrical Arena Ring OR Keyboard-Safe Horizontal Spotlight Strip on Mobile */}
+      {isKeyboardCompact ? (
+        <CompactMobileStage
+          room={room}
+          orderedPlayers={seatLayout.ordered}
+          myPlayerId={myPlayerId}
+          activeHolder={activeHolder}
+          isMyTurn={isMyTurn}
         />
+      ) : (
+        <div ref={seatStageRef} className="pointer-events-none relative z-20 flex-1 overflow-hidden">
+          <ArenaPropCenterpiece
+            phase={room.phase}
+            escalationLevel={room.escalationLevel}
+            sleeping={room.phase === 'waiting'}
+            centerX={centerX}
+            centerY={centerY}
+            width={bounds.width}
+            height={bounds.height}
+            targetCoord={targetCoord}
+            winnerCoord={winnerCoord}
+            lastPass={room.lastPass}
+            lastPop={room.lastPop}
+            scaleFactor={propScale}
+          />
 
-        {seatLayout.ordered.map((player) => {
-          const coord = seatLayout.coords.get(player.id);
-          if (!coord) return null;
-          const isActiveHolder = room.phase === 'playing' && room.holderId === player.id;
-          const bubbleAlign =
-            coord.x < bounds.width * 0.34
-              ? 'left'
-              : coord.x > bounds.width * 0.66
-              ? 'right'
-              : 'center';
-          return (
-            <TheaterSeat
-              key={player.id}
-              player={player}
-              isMe={player.id === myPlayerId}
-              isActiveHolder={isActiveHolder}
-              escalationLevel={isActiveHolder ? room.escalationLevel : 0}
-              faceRight={coord.x <= centerX + 8}
-              bubbleAlign={bubbleAlign}
-              isWinner={room.phase === 'ended' && room.winnerId === player.id}
-              x={coord.x}
-              y={coord.y}
-              settings={room.settings}
-              lastPass={room.lastPass}
-              lastPop={room.lastPop}
-              rejectionKey={rejection?.key ?? 0}
-              compact={isCompact}
-            />
-          );
-        })}
-      </div>
+          {seatLayout.ordered.map((player) => {
+            const coord = seatLayout.coords.get(player.id);
+            if (!coord) return null;
+            const isActiveHolder = room.phase === 'playing' && room.holderId === player.id;
+            const bubbleAlign =
+              coord.x < bounds.width * 0.34
+                ? 'left'
+                : coord.x > bounds.width * 0.66
+                ? 'right'
+                : 'center';
+            return (
+              <TheaterSeat
+                key={player.id}
+                player={player}
+                isMe={player.id === myPlayerId}
+                isActiveHolder={isActiveHolder}
+                escalationLevel={isActiveHolder ? room.escalationLevel : 0}
+                faceRight={coord.x <= centerX + 8}
+                bubbleAlign={bubbleAlign}
+                isWinner={room.phase === 'ended' && room.winnerId === player.id}
+                x={coord.x}
+                y={coord.y}
+                settings={room.settings}
+                lastPass={room.lastPass}
+                lastPop={room.lastPop}
+                rejectionKey={rejection?.key ?? 0}
+                compact={isCompact}
+              />
+            );
+          })}
+        </div>
+      )}
 
       {/* Bottom Input Dock — Circular Puffer-Style Timer Dial + Always-Editable Input + 5-Stage Fuse Bar */}
       {room.phase === 'playing' && (
-        <div className="relative z-30 mx-auto w-full max-w-xl px-4 pb-4 pt-1">
-          <div
-            className={`mb-1.5 min-h-[18px] text-center text-xs font-semibold ${
-              rejection && isMyTurn ? 'text-[#F5B0B0]' : 'text-[#E2A83B]'
-            }`}
-            role="status"
-          >
-            {rejection && isMyTurn ? rejection.reason : queuedNotice ?? ''}
-          </div>
+        <div
+          className={`relative z-30 mx-auto w-full max-w-xl px-3 sm:px-4 ${
+            isKeyboardCompact
+              ? 'pb-2 pt-0.5'
+              : 'pb-[max(0.85rem,env(safe-area-inset-bottom))] pt-1'
+          }`}
+        >
+          {(!isKeyboardCompact || (rejection && isMyTurn) || queuedNotice) && (
+            <div
+              className={`mb-1 min-h-[16px] text-center text-xs font-semibold ${
+                rejection && isMyTurn ? 'text-[#F5B0B0]' : 'text-[#E2A83B]'
+              }`}
+              role="status"
+            >
+              {rejection && isMyTurn ? rejection.reason : queuedNotice ?? ''}
+            </div>
+          )}
 
           <form
             onSubmit={handleSubmit}
@@ -572,23 +652,33 @@ export function PartyArena({
                 type="text"
                 readOnly={Boolean(me && me.lives <= 0)}
                 value={guessText}
+                onFocus={() => {
+                  setInputFocused(true);
+                  if (typeof window !== 'undefined' && window.scrollY > 0) {
+                    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+                  }
+                }}
+                onBlur={() => setInputFocused(false)}
                 onChange={(e) => handleTypingChange(e.target.value)}
                 placeholder={
                   me && me.lives <= 0
-                    ? 'Eliminated — watching remaining seats…'
+                    ? 'Eliminated — watching…'
                     : isMyTurn
                     ? isCompact
-                      ? 'Your spotlight — type a movie…'
+                      ? 'Type a Telugu movie…'
                       : 'Your spotlight — type a Telugu movie & press Enter…'
                     : activeHolder
                     ? isCompact
-                      ? `Type early (${activeHolder.name})…`
+                      ? 'Type early for your turn…'
                       : `Type answer early while ${activeHolder.name} goes…`
                     : 'Type a Telugu movie…'
                 }
                 autoComplete="off"
+                autoCorrect="off"
                 autoCapitalize="words"
-                className="h-10 w-full bg-transparent px-1.5 text-sm font-medium text-[#F3EFE6] placeholder:text-[#7A766E] focus:outline-none"
+                spellCheck={false}
+                enterKeyHint="send"
+                className="h-10 w-full bg-transparent px-1.5 text-base font-medium text-[#F3EFE6] placeholder:text-[#7A766E] focus:outline-none sm:text-sm"
               />
               {/* 5-Stage Escalation Heat Fuse Bar */}
               <div
