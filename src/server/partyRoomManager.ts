@@ -5,8 +5,10 @@ import {
   COUNTDOWN_MS,
   POP_FREEZE_MS,
   PROMPT_SWAP_MS,
+  RALLY_SWAP_MS,
   clampPartySettings,
   computeEscalationLevel,
+  computePromptPassCap,
   createPartyPlayer,
   generateRoomCode,
   getNextAlivePlayerId,
@@ -375,6 +377,8 @@ export class PartyRoomManager {
         countdownEndsAtMs: null,
         escalationLevel: 0,
         passCountInPrompt: 0,
+        promptPassCap: computePromptPassCap(settings.maxPlayers),
+        promptSwapReason: null,
         roundNumber: 0,
         winnerId: null,
         lastPass: null,
@@ -666,6 +670,8 @@ export class PartyRoomManager {
     room.state.holderId = null;
     room.state.holderSinceMs = null;
     room.state.escalationLevel = 0;
+    room.state.promptPassCap = computePromptPassCap(room.state.players.length);
+    room.state.promptSwapReason = null;
     room.state.countdownEndsAtMs = now + COUNTDOWN_MS;
     room.state.phaseEndsAtMs = now + COUNTDOWN_MS;
 
@@ -718,8 +724,11 @@ export class PartyRoomManager {
       prompt: roundPrompt.prompt,
       poolSize: roundPrompt.answers.length,
     };
+    const aliveCount = room.state.players.filter((p) => p.lives > 0).length;
     room.state.usedAnswers = [];
     room.state.passCountInPrompt = 0;
+    room.state.promptPassCap = computePromptPassCap(aliveCount, roundPrompt.answers.length);
+    room.state.promptSwapReason = null;
     room.state.holderId = holderId;
     room.state.holderSinceMs = now;
     room.state.phaseEndsAtMs = null;
@@ -815,7 +824,6 @@ export class PartyRoomManager {
     room.state.passCountInPrompt += 1;
     room.state.holderId = res.nextHolderId ?? null;
     room.state.holderSinceMs = now;
-    room.fuseEndsAtMs = now + (res.nextFuseMs ?? room.state.settings.minTurnMs);
     room.state.escalationLevel = 0;
     room.turnToken += 1;
     room.state.lastPass = {
@@ -830,6 +838,16 @@ export class PartyRoomManager {
       spinDir: room.passSeq % 2 === 0 ? 1 : -1,
     };
 
+    if (res.promptCompleted) {
+      room.fuseEndsAtMs = null;
+      room.state.phase = 'prompt_swap';
+      room.state.promptSwapReason = 'rally';
+      room.state.phaseEndsAtMs = now + RALLY_SWAP_MS;
+      this.broadcastRoom(room);
+      return;
+    }
+
+    room.fuseEndsAtMs = now + (res.nextFuseMs ?? room.state.settings.minTurnMs);
     this.broadcastRoom(room);
     this.scheduleBotTurnIfNeeded(room);
   }
@@ -934,13 +952,17 @@ export class PartyRoomManager {
         return;
       }
       state.phase = 'prompt_swap';
+      state.promptSwapReason = 'meltdown';
       state.phaseEndsAtMs = now + PROMPT_SWAP_MS;
       this.broadcastRoom(room);
       return;
     }
 
     if (state.phase === 'prompt_swap' && state.phaseEndsAtMs && now >= state.phaseEndsAtMs) {
-      const nextHolder = getNextAlivePlayerId(state.players, state.holderId);
+      const nextHolder =
+        state.promptSwapReason === 'rally' && state.holderId
+          ? state.holderId
+          : getNextAlivePlayerId(state.players, state.holderId);
       this.loadNextPrompt(room, nextHolder);
     }
   }
@@ -967,6 +989,7 @@ export class PartyRoomManager {
       .map((a) => a.canonical);
 
     room.state.phase = 'pop_freeze';
+    room.state.promptSwapReason = 'meltdown';
     room.state.phaseEndsAtMs = Date.now() + POP_FREEZE_MS;
     room.state.escalationLevel = 5;
     room.state.lastPop = {

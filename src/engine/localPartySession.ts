@@ -4,8 +4,10 @@ import {
   COUNTDOWN_MS,
   POP_FREEZE_MS,
   PROMPT_SWAP_MS,
+  RALLY_SWAP_MS,
   clampPartySettings,
   computeEscalationLevel,
+  computePromptPassCap,
   createPartyPlayer,
   generateRoomCode,
   getNextAlivePlayerId,
@@ -113,6 +115,8 @@ export class LocalPartySession {
       countdownEndsAtMs: null,
       escalationLevel: 0,
       passCountInPrompt: 0,
+      promptPassCap: computePromptPassCap(settings.maxPlayers),
+      promptSwapReason: null,
       roundNumber: 0,
       winnerId: null,
       lastPass: null,
@@ -183,6 +187,8 @@ export class LocalPartySession {
     this.state.holderId = null;
     this.state.holderSinceMs = null;
     this.state.escalationLevel = 0;
+    this.state.promptPassCap = computePromptPassCap(this.state.players.length);
+    this.state.promptSwapReason = null;
     this.state.countdownEndsAtMs = now + COUNTDOWN_MS;
     this.state.phaseEndsAtMs = now + COUNTDOWN_MS;
 
@@ -236,8 +242,11 @@ export class LocalPartySession {
       prompt: roundPrompt.prompt,
       poolSize: roundPrompt.answers.length,
     };
+    const aliveCount = this.state.players.filter((p) => p.lives > 0).length;
     this.state.usedAnswers = [];
     this.state.passCountInPrompt = 0;
+    this.state.promptPassCap = computePromptPassCap(aliveCount, roundPrompt.answers.length);
+    this.state.promptSwapReason = null;
     this.state.holderId = holderId;
     this.state.holderSinceMs = now;
     this.state.phaseEndsAtMs = null;
@@ -318,7 +327,6 @@ export class LocalPartySession {
     this.state.passCountInPrompt += 1;
     this.state.holderId = res.nextHolderId ?? null;
     this.state.holderSinceMs = now;
-    this.fuseEndsAtMs = now + (res.nextFuseMs ?? this.state.settings.minTurnMs);
     this.state.escalationLevel = 0;
     this.turnToken += 1;
     this.state.lastPass = {
@@ -333,6 +341,16 @@ export class LocalPartySession {
       spinDir: this.passSeq % 2 === 0 ? 1 : -1,
     };
 
+    if (res.promptCompleted) {
+      this.fuseEndsAtMs = null;
+      this.state.phase = 'prompt_swap';
+      this.state.promptSwapReason = 'rally';
+      this.state.phaseEndsAtMs = now + RALLY_SWAP_MS;
+      this.emitState();
+      return;
+    }
+
+    this.fuseEndsAtMs = now + (res.nextFuseMs ?? this.state.settings.minTurnMs);
     this.emitState();
     this.scheduleBotTurnIfNeeded();
   }
@@ -430,13 +448,17 @@ export class LocalPartySession {
         return;
       }
       this.state.phase = 'prompt_swap';
+      this.state.promptSwapReason = 'meltdown';
       this.state.phaseEndsAtMs = now + PROMPT_SWAP_MS;
       this.emitState();
       return;
     }
 
     if (this.state.phase === 'prompt_swap' && this.state.phaseEndsAtMs && now >= this.state.phaseEndsAtMs) {
-      const nextHolder = getNextAlivePlayerId(this.state.players, this.state.holderId);
+      const nextHolder =
+        this.state.promptSwapReason === 'rally' && this.state.holderId
+          ? this.state.holderId
+          : getNextAlivePlayerId(this.state.players, this.state.holderId);
       this.loadNextPrompt(nextHolder);
     }
   }
@@ -463,6 +485,7 @@ export class LocalPartySession {
       .map((a) => a.canonical);
 
     this.state.phase = 'pop_freeze';
+    this.state.promptSwapReason = 'meltdown';
     this.state.phaseEndsAtMs = Date.now() + POP_FREEZE_MS;
     this.state.escalationLevel = 5;
     this.state.lastPop = {

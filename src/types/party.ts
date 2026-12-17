@@ -115,6 +115,8 @@ export interface PartyRoomState {
   countdownEndsAtMs: number | null;
   escalationLevel: 0 | 1 | 2 | 3 | 4 | 5;
   passCountInPrompt: number;
+  promptPassCap: number;
+  promptSwapReason?: 'rally' | 'meltdown' | null;
   roundNumber: number;
   winnerId: string | null;
   lastPass: PartyPassEvent | null;

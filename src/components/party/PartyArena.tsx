@@ -391,7 +391,9 @@ export function PartyArena({
                 <span aria-hidden="true">·</span>
                 <span className="text-[#E2A83B]">{room.prompt.category}</span>
                 <span aria-hidden="true">·</span>
-                <span>{room.usedAnswers.length} named</span>
+                <span>
+                  {room.passCountInPrompt}/{room.promptPassCap || Math.max(4, room.players.length * 3)} passes
+                </span>
               </div>
               <h2 className="mt-1 text-balance text-base font-semibold leading-snug text-[#F3EFE6] sm:text-xl">
                 {room.prompt.prompt}
@@ -407,8 +409,14 @@ export function PartyArena({
                 </div>
               )}
               {room.phase === 'prompt_swap' && (
-                <div className="mt-1 text-xs font-medium text-[#E2A83B]">
-                  Loading next reel prompt…
+                <div
+                  className={`mt-1 text-xs font-medium ${
+                    room.promptSwapReason === 'rally' ? 'text-[#4AD885]' : 'text-[#E2A83B]'
+                  }`}
+                >
+                  {room.promptSwapReason === 'rally'
+                    ? 'REEL CLEARED! Switching to next prompt…'
+                    : 'Loading next reel prompt…'}
                 </div>
               )}
             </div>

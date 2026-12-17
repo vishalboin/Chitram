@@ -8,6 +8,7 @@ import {
   clampPartySettings,
   computeEscalationLevel,
   computePostPassFuseMs,
+  computePromptPassCap,
   createPartyPlayer,
   getNextAlivePlayerId,
   pickBotAnswer,
@@ -199,4 +200,52 @@ test('Bot answer picker chooses valid unused movies from prompt pool', () => {
     settings: DEFAULT_PARTY_SETTINGS,
   });
   assert.equal(res.accepted, true);
+});
+
+test('Prompt rotates cleanly once every seated alive player completes 3 successful turns', () => {
+  assert.equal(computePromptPassCap(2, 30), 6);
+  assert.equal(computePromptPassCap(3, 30), 9);
+  assert.equal(computePromptPassCap(4, 30), 12);
+  assert.equal(computePromptPassCap(5, 30), 15);
+  assert.equal(computePromptPassCap(8, 30), 15);
+  assert.equal(computePromptPassCap(4, 8), 6);
+
+  const prompt = DAY_1_EDITION.rounds[0];
+  const p1 = createPartyPlayer({
+    id: 'p1',
+    name: 'Vibo',
+    avatarId: 'trailer-cut',
+    seatIndex: 0,
+    startingLives: 2,
+    isHost: true,
+  });
+  const p2 = createPartyPlayer({
+    id: 'p2',
+    name: 'Raju [BOT]',
+    avatarId: 'days-25',
+    seatIndex: 1,
+    startingLives: 2,
+    isBot: true,
+  });
+  const players = [p1, p2];
+  const used = new Set<string>();
+  let holder: string | null = 'p1';
+
+  for (let turn = 0; turn < 6; turn++) {
+    const answer = pickBotAnswer(prompt, used, () => 0.1 + turn * 0.05)!;
+    const res = processTurnSubmission({
+      playerId: holder!,
+      rawInput: answer,
+      prompt,
+      usedCanonicalKeys: used,
+      players,
+      holderId: holder,
+      remainingFuseMs: 10_000,
+      passCountInPrompt: turn,
+      settings: DEFAULT_PARTY_SETTINGS,
+    });
+    assert.equal(res.accepted, true);
+    assert.equal(res.promptCompleted, turn === 5);
+    holder = res.nextHolderId ?? null;
+  }
 });

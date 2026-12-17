@@ -33,7 +33,25 @@ export const METER_GAIN_BY_TIER: Record<Exclude<TierId, 'assam'>, number> = {
 export const HOLD_ESCALATION_MS = [1400, 2800, 4400, 6100, 7600] as const;
 export const POP_FREEZE_MS = 1500;
 export const PROMPT_SWAP_MS = 1300;
+export const RALLY_SWAP_MS = 1400;
 export const COUNTDOWN_MS = 3000;
+export const TURNS_PER_PROMPT_PER_PLAYER = 3;
+export const MAX_PASSES_PER_PROMPT = 15;
+
+/**
+ * Computes how many successful passes complete a prompt before rotating cleanly
+ * to a fresh question: 3 turns per seated alive player (capped cleanly for
+ * larger tables or smaller answer pools so prompts never grow stale).
+ */
+export function computePromptPassCap(
+  alivePlayersCount: number,
+  poolSize: number = 99
+): number {
+  const safeAlive = Math.max(2, alivePlayersCount);
+  const byLaps = Math.min(MAX_PASSES_PER_PROMPT, safeAlive * TURNS_PER_PROMPT_PER_PLAYER);
+  const byPool = Math.max(3, poolSize - 2);
+  return Math.min(byLaps, byPool);
+}
 
 export function sanitizePlayerName(raw: string): string {
   const cleaned = raw.replace(/\s+/g, ' ').trim().slice(0, 16);
@@ -159,6 +177,7 @@ export interface SubmissionResult {
   gainedLife?: boolean;
   nextHolderId?: string | null;
   nextFuseMs?: number;
+  promptCompleted?: boolean;
 }
 
 /**
@@ -229,6 +248,12 @@ export function processTurnSubmission(params: {
   const nextPassCount = passCountInPrompt + 1;
   const nextFuseMs = computePostPassFuseMs(remainingFuseMs, nextPassCount, settings.minTurnMs);
   const nextHolderId = getNextAlivePlayerId(players, playerId);
+  const aliveCount = players.filter((p) => p.lives > 0).length;
+  const passCap = computePromptPassCap(aliveCount, prompt.answers.length);
+  const remainingUnused = prompt.answers.filter(
+    (a) => !usedCanonicalKeys.has(normalizeTeluguPhonetic(a.canonical))
+  ).length;
+  const promptCompleted = nextPassCount >= passCap || remainingUnused === 0;
 
   return {
     accepted: true,
@@ -239,6 +264,7 @@ export function processTurnSubmission(params: {
     gainedLife,
     nextHolderId,
     nextFuseMs,
+    promptCompleted,
   };
 }
 
@@ -339,6 +365,8 @@ export function createEmptyRoomSnapshot(
     countdownEndsAtMs: null,
     escalationLevel: 0,
     passCountInPrompt: 0,
+    promptPassCap: 6,
+    promptSwapReason: null,
     roundNumber: 0,
     winnerId: null,
     lastPass: null,
