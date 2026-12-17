@@ -1,5 +1,5 @@
 import { motion } from 'motion/react';
-import { ArrowRight, RotateCcw, Shuffle, Ticket } from 'lucide-react';
+import { ArrowRight, Flame, RotateCcw, Shuffle, Ticket } from 'lucide-react';
 import { CompletedDailyRun, DailyEdition } from '../types/game';
 import { RARITY_TRACK_TIERS, TIERS } from '../engine/scoring';
 import { ProjectorEmblem } from './ProjectorEmblem';
@@ -10,6 +10,7 @@ interface TitleScreenProps {
   archivalCut: boolean;
   onStartGame: (isPracticeReplay: boolean) => void;
   onStartUnlimited: () => void;
+  onStartParty: () => void;
   onViewSummary: () => void;
 }
 
@@ -19,6 +20,7 @@ export function TitleScreen({
   archivalCut,
   onStartGame,
   onStartUnlimited,
+  onStartParty,
   onViewSummary,
 }: TitleScreenProps) {
   return (
@@ -130,23 +132,32 @@ export function TitleScreen({
           )}
         </motion.div>
 
-        {existingRun && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.38, duration: 0.3 }}
-            className="mt-3 flex justify-center"
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ delay: 0.38, duration: 0.3 }}
+          className="mt-3.5 flex flex-wrap items-center justify-center gap-3"
+        >
+          <button
+            type="button"
+            onClick={onStartParty}
+            className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-[#E2A83B]/40 bg-[#1B1710]/90 px-4 py-2 text-xs font-semibold text-[#E2A83B] transition-colors hover:border-[#E2A83B] hover:bg-[#251E13] whitespace-nowrap shrink-0"
           >
+            <Flame className="h-3.5 w-3.5" />
+            <span>Reel Burn · Multiplayer Hot Potato</span>
+          </button>
+
+          {existingRun && (
             <button
               type="button"
               onClick={onStartUnlimited}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-[#96938B] transition-colors hover:bg-[#18181D] hover:text-[#E2A83B]"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-[#96938B] transition-colors hover:bg-[#18181D] hover:text-[#E2A83B] whitespace-nowrap shrink-0"
             >
               <Shuffle className="h-3.5 w-3.5 text-[#E2A83B]" />
               <span>Unlimited Reels</span>
             </button>
-          </motion.div>
-        )}
+          )}
+        </motion.div>
       </div>
 
       {/* Editorial 4-tier Rarity Calibration Rule — open negative-space layout */}

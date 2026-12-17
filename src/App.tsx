@@ -22,6 +22,7 @@ import { SummaryScreen } from './components/SummaryScreen';
 import { ReelFootageGauge } from './components/ReelFootageGauge';
 import { RulesModal } from './components/RulesModal';
 import { StatsModal } from './components/StatsModal';
+import { PartyMode } from './components/party/PartyMode';
 import { isSoundMuted, playProjectorClack, playReelAdvance, setSoundMuted } from './utils/sound';
 import { TIERS } from './engine/scoring';
 
@@ -58,10 +59,25 @@ export default function App() {
     loadExtraPickCounts()
   );
 
+  const [partyOpen, setPartyOpen] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      return params.get('party') === '1';
+    }
+    return false;
+  });
+  const [partyAutostart] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      return params.get('party') === '1' && params.get('autostart') === '1';
+    }
+    return false;
+  });
+
   const [phase, setPhase] = useState<GamePhase>(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
-      if (params.get('autostart') === '1' || params.get('reel')) {
+      if (params.get('party') !== '1' && (params.get('autostart') === '1' || params.get('reel'))) {
         return 'playing';
       }
     }
@@ -102,9 +118,10 @@ export default function App() {
 
   // Mirror state machine to document.body.dataset for testability
   useEffect(() => {
+    if (partyOpen) return;
     document.body.dataset.state = phase;
     document.body.dataset.archival = archivalCut ? 'true' : 'false';
-  }, [phase, archivalCut]);
+  }, [phase, archivalCut, partyOpen]);
 
   // Rotate TFI archival quotes once 35mm Easter Egg is unlocked
   useEffect(() => {
@@ -193,7 +210,7 @@ export default function App() {
 
   // Keyboard Enter / Space start shortcut on Title Screen
   useEffect(() => {
-    if (phase !== 'title' || rulesOpen || statsOpen) return;
+    if (partyOpen || phase !== 'title' || rulesOpen || statsOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Enter' || e.key === ' ') {
         const tag = (e.target as HTMLElement | null)?.tagName;
@@ -209,7 +226,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [phase, rulesOpen, statsOpen, savedRun, handleStartGame]);
+  }, [partyOpen, phase, rulesOpen, statsOpen, savedRun, handleStartGame]);
 
   // 5-tap Easter Egg on "చిత్రం · CHITRAM" logo + Home navigation from Summary
   const handleLogoTap = useCallback(() => {
@@ -336,6 +353,23 @@ export default function App() {
       : runningScore;
   const currentQuote = ARCHIVAL_TFI_QUOTES[quoteIdx];
 
+  if (partyOpen) {
+    return (
+      <MotionConfig reducedMotion="user">
+        <PartyMode
+          maxStreak={stats.maxStreak}
+          muted={muted}
+          autostartBots={partyAutostart}
+          onToggleMute={handleToggleMute}
+          onExit={() => {
+            setPartyOpen(false);
+            setPhase('title');
+          }}
+        />
+      </MotionConfig>
+    );
+  }
+
   return (
     <MotionConfig reducedMotion="user">
       <div className="relative flex min-h-[100dvh] flex-col bg-[#0E0E11] text-[#F3EFE6]">
@@ -404,6 +438,7 @@ export default function App() {
                 archivalCut={archivalCut}
                 onStartGame={handleStartGame}
                 onStartUnlimited={handleStartUnlimited}
+                onStartParty={() => setPartyOpen(true)}
                 onViewSummary={() => {
                   if (savedRun) {
                     setEdition(dailyEdition);
