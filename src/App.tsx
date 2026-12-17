@@ -94,10 +94,6 @@ export default function App() {
   const [latestTier, setLatestTier] = useState<TierId | null>(null);
   const [deltaKey, setDeltaKey] = useState(0);
 
-  // Brief 35mm film-splice cue overlay between reels
-  const [reelCue, setReelCue] = useState<string | null>(null);
-  const reelCueTimerRef = useRef<number>(0);
-
   // 35mm Archival Cut Easter Egg (5 taps on logo)
   const [archivalCut, setArchivalCut] = useState(false);
   const [flickerKey, setFlickerKey] = useState(0);
@@ -118,10 +114,6 @@ export default function App() {
     }, 6500);
     return () => window.clearInterval(interval);
   }, [archivalCut]);
-
-  useEffect(() => {
-    return () => window.clearTimeout(reelCueTimerRef.current);
-  }, []);
 
   const handleToggleMute = useCallback(() => {
     setMuted((prev) => {
@@ -170,7 +162,8 @@ export default function App() {
     setRoundResults([]);
     setLatestResult(null);
     resetLiveReel();
-    setPhase('countdown');
+    // Keep snappy 3-2-1 leader on fresh Daily play; jump straight in on Replays
+    setPhase(practice ? 'playing' : 'countdown');
   }, [dailyEdition, resetLiveReel]);
 
   const handleReplayActiveEdition = useCallback(() => {
@@ -179,7 +172,7 @@ export default function App() {
     setRoundResults([]);
     setLatestResult(null);
     resetLiveReel();
-    setPhase('countdown');
+    setPhase('playing');
   }, [resetLiveReel]);
 
   const handleStartUnlimited = useCallback(() => {
@@ -195,7 +188,7 @@ export default function App() {
     setRoundResults([]);
     setLatestResult(null);
     resetLiveReel();
-    setPhase('countdown');
+    setPhase('playing');
   }, [resetLiveReel]);
 
   // Keyboard Enter / Space start shortcut on Title Screen
@@ -283,13 +276,6 @@ export default function App() {
   const handleAdvanceFromReveal = useCallback(() => {
     playReelAdvance();
     if (roundIndex + 1 < edition.rounds.length) {
-      const nextNum = roundIndex + 2;
-      setReelCue(`REEL 0${nextNum} · UNWINDING`);
-      window.clearTimeout(reelCueTimerRef.current);
-      reelCueTimerRef.current = window.setTimeout(() => {
-        setReelCue(null);
-      }, 460);
-
       setRoundIndex((idx) => idx + 1);
       setLatestResult(null);
       setPhase('playing');
@@ -328,6 +314,20 @@ export default function App() {
   ]);
 
   const runningScore = roundResults.reduce((sum, r) => sum + r.score, 0);
+  // Consecutive Cult Fan / Banisa streak (exclude unlanded current round during active drop)
+  const streakPool =
+    phase === 'reveal' && latestTier === null
+      ? roundResults.slice(0, -1)
+      : roundResults;
+  let rareStreak = 0;
+  for (let i = streakPool.length - 1; i >= 0; i--) {
+    if (streakPool[i].tier === 'cult' || streakPool[i].tier === 'banisa') {
+      rareStreak += 1;
+    } else {
+      break;
+    }
+  }
+
   const backdropScore =
     phase === 'summary' && activeCompletedRun
       ? activeCompletedRun.totalScore
@@ -346,6 +346,7 @@ export default function App() {
           roundNumber={roundIndex + 1}
           archivalCut={archivalCut}
           isUrgent={phase === 'playing' && isUrgent}
+          rareStreak={rareStreak}
           burst={burst}
           liveReelRef={liveReelRef}
         />
@@ -366,25 +367,6 @@ export default function App() {
             className="animate-projector-flicker pointer-events-none fixed inset-0 z-40 bg-[#E2A83B]"
           />
         )}
-
-        {/* Brief non-blocking 35mm Reel Splice Banner between rounds */}
-        <AnimatePresence>
-          {reelCue && (
-            <motion.div
-              key={reelCue}
-              initial={{ opacity: 0, scaleY: 0.7 }}
-              animate={{ opacity: 1, scaleY: 1 }}
-              exit={{ opacity: 0, scaleY: 0.7 }}
-              transition={{ duration: 0.22 }}
-              aria-hidden="true"
-              className="pointer-events-none fixed inset-x-0 top-16 z-40 flex justify-center"
-            >
-              <div className="rounded-lg border border-[#E2A83B]/45 bg-[#141419]/95 px-4 py-1.5 font-mono-tabular text-[11px] font-semibold tracking-[0.22em] text-[#E2A83B] shadow-2xl">
-                ▼ {reelCue} ▼
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
 
         <Header
           editionCode={edition.editionCode}

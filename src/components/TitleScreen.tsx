@@ -3,7 +3,6 @@ import { ArrowRight, RotateCcw, Shuffle, Ticket } from 'lucide-react';
 import { CompletedDailyRun, DailyEdition } from '../types/game';
 import { RARITY_TRACK_TIERS, TIERS } from '../engine/scoring';
 import { ProjectorEmblem } from './ProjectorEmblem';
-import { ReelBuddy } from './ReelBuddy';
 
 interface TitleScreenProps {
   edition: DailyEdition;
@@ -25,15 +24,6 @@ export function TitleScreen({
   return (
     <main className="relative z-10 mx-auto flex w-full max-w-4xl flex-1 flex-col justify-center px-5 py-6 sm:px-8 sm:py-10">
       <div className="relative mx-auto w-full max-w-2xl text-center">
-        {/* Charming Babu Reel companion greeting player at the Film Leader */}
-        <motion.div
-          initial={{ opacity: 0, x: -16 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ delay: 0.45, type: 'spring', stiffness: 160, damping: 16 }}
-          className="absolute top-12 -left-12 hidden md:block"
-        >
-          <ReelBuddy mood={archivalCut ? 'rare' : 'idle'} color="#E2A83B" />
-        </motion.div>
 
         {/* Bespoke animated 35mm Projector & Dual Film Reels centerpiece */}
         <motion.div
@@ -55,9 +45,7 @@ export function TitleScreen({
           <span aria-hidden="true">·</span>
           <span>7 REELS</span>
           <span aria-hidden="true">·</span>
-          <span>25S EACH</span>
-          <span aria-hidden="true">·</span>
-          <span>7,000 FT MAX</span>
+          <span>25S</span>
         </motion.div>
 
         {/* Hero Title Lockup with warm marquee cinema shimmer */}
@@ -81,7 +69,7 @@ export function TitleScreen({
           transition={{ delay: 0.24, duration: 0.35 }}
           className="mx-auto mt-4 max-w-md text-balance text-[15px] leading-relaxed text-[#96938B] sm:text-base"
         >
-          Unspool all seven 35mm reels before the clock runs out. Rarer Telugu cinema cuts earn up to 1,000 ft per reel.
+          Name rarer Telugu films. Unspool longer footage.
         </motion.p>
 
         {/* Primary Action Cluster */}
@@ -101,7 +89,7 @@ export function TitleScreen({
                 className="inline-flex min-h-[48px] w-full items-center justify-center gap-2.5 rounded-xl bg-[#E2A83B] px-7 py-3 text-sm font-semibold text-[#0E0E11] shadow-[0_8px_28px_rgba(226,168,59,0.24),inset_0_1px_0_rgba(255,255,255,0.28)] transition-colors duration-150 hover:bg-[#ebb54f] sm:w-auto whitespace-nowrap shrink-0"
               >
                 <Ticket className="h-4 w-4" />
-                <span>View Today’s Ticket ({existingRun.totalScore.toLocaleString('en-IN')} ft)</span>
+                <span>Today’s Ticket · {existingRun.totalScore.toLocaleString('en-IN')} ft</span>
               </motion.button>
               <motion.button
                 type="button"
@@ -112,7 +100,7 @@ export function TitleScreen({
                 className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-[#32323D] bg-[#18181D]/90 px-6 py-3 text-sm font-medium text-[#F3EFE6] shadow-[inset_0_1px_0_rgba(243,239,230,0.05)] transition-colors hover:border-[#454554] hover:bg-[#202027] sm:w-auto whitespace-nowrap shrink-0"
               >
                 <RotateCcw className="h-4 w-4 text-[#96938B]" />
-                <span>Replay Edition {edition.editionCode}</span>
+                <span>Replay {edition.editionCode}</span>
               </motion.button>
             </>
           ) : (
@@ -155,7 +143,7 @@ export function TitleScreen({
               className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-[#96938B] transition-colors hover:bg-[#18181D] hover:text-[#E2A83B]"
             >
               <Shuffle className="h-3.5 w-3.5 text-[#E2A83B]" />
-              <span>Play Unlimited Reels (Instant Dynamic Draft)</span>
+              <span>Unlimited Reels</span>
             </button>
           </motion.div>
         )}
@@ -171,7 +159,7 @@ export function TitleScreen({
       >
         <div className="flex items-baseline justify-between">
           <h2 className="text-[11px] font-mono-tabular tracking-widest text-[#96938B]">
-            REEL FOOTAGE · 1,000 FT PER REEL
+            FOOTAGE PER REEL
           </h2>
           <span className="text-[11px] font-mono-tabular text-[#C84B4B]">
             Assam · 0 ft

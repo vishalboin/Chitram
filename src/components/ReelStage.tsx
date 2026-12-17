@@ -11,6 +11,7 @@ import {
   playInvalidThud,
   playReelLockStamp,
   playSprocketPulse,
+  playUrgentTick,
 } from '../utils/sound';
 import { LiveReelMotion } from './CinemaBackdrop';
 
@@ -30,7 +31,7 @@ interface ReelStageProps {
   onAdvance: () => void;
 }
 
-const SLATE_READ_MS = 1300;
+const SLATE_READ_MS = 600;
 const NEUTRAL_DROP_COLOR = '#E2A83B';
 
 interface DistanceMarker {
@@ -270,6 +271,7 @@ export function ReelStage({
   // --- PLAY PHASE STATE ---
   const [guess, setGuess] = useState('');
   const [feedback, setFeedback] = useState<{ message: string; isTrap: boolean } | null>(null);
+  const [rejectedGuesses, setRejectedGuesses] = useState<string[]>([]);
   const [shakeCount, setShakeCount] = useState(0);
   const [displaySeconds, setDisplaySeconds] = useState<string>('25');
   const [isUrgent, setIsUrgent] = useState(false);
@@ -279,7 +281,6 @@ export function ReelStage({
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     return params.get('autostart') === '1' || reduced;
   });
-  const [leadCount, setLeadCount] = useState<number>(2);
 
   const inputRef = useRef<HTMLInputElement | null>(null);
   const timerBarRef = useRef<HTMLDivElement | null>(null);
@@ -332,6 +333,7 @@ export function ReelStage({
     timeRemainingRef.current = ROUND_DURATION_MS;
     setGuess('');
     setFeedback(null);
+    setRejectedGuesses([]);
     setDisplaySeconds('25');
     setIsUrgent(false);
     onUrgencyChange?.(false);
@@ -342,11 +344,10 @@ export function ReelStage({
 
     const instantStart = shouldSkipAnimation();
     setSlateReady(instantStart);
-    setLeadCount(2);
 
     const focusTimer = window.setTimeout(() => {
       inputRef.current?.focus();
-    }, 60);
+    }, 50);
 
     if (instantStart) {
       return () => {
@@ -355,18 +356,16 @@ export function ReelStage({
       };
     }
 
-    const t1 = window.setTimeout(() => setLeadCount(1), Math.round(SLATE_READ_MS * 0.5));
     const tReady = window.setTimeout(() => setSlateReady(true), SLATE_READ_MS);
 
     return () => {
       window.clearTimeout(focusTimer);
-      window.clearTimeout(t1);
       window.clearTimeout(tReady);
       onUrgencyChange?.(false);
     };
   }, [phase, round.id, round.roundNumber, onUrgencyChange]);
 
-  // 60fps Timer bar during 'playing'
+  // 60fps Timer bar during 'playing' + 1-second mechanical tick in final 5 seconds
   useEffect(() => {
     if (phase !== 'playing' || !slateReady) return;
 
@@ -374,6 +373,7 @@ export function ReelStage({
     let rafId = 0;
     let lastDisplayed = '25';
     let lastUrgent = false;
+    let lastUrgentSecond = 6;
 
     const tick = (now: number) => {
       if (finishedRef.current) return;
@@ -392,6 +392,14 @@ export function ReelStage({
         lastUrgent = urgent;
         setIsUrgent(urgent);
         onUrgencyChange?.(urgent);
+      }
+
+      if (urgent && remaining > 0) {
+        const secInt = Math.ceil(remaining / 1000);
+        if (secInt < lastUrgentSecond && secInt >= 1) {
+          lastUrgentSecond = secInt;
+          playUrgentTick(secInt);
+        }
       }
 
       const formatted =
@@ -631,6 +639,13 @@ export function ReelStage({
     }
 
     playInvalidThud();
+    const trimmed = guess.trim();
+    if (trimmed.length > 0) {
+      setRejectedGuesses((prev) => {
+        if (prev.some((g) => g.toLowerCase() === trimmed.toLowerCase())) return prev;
+        return [...prev.slice(-3), trimmed];
+      });
+    }
     setFeedback({ message: outcome.reason, isTrap: outcome.isTrap });
     setShakeCount((c) => c + 1);
 
@@ -714,6 +729,32 @@ export function ReelStage({
       ? finalTierMeta.color
       : NEUTRAL_DROP_COLOR;
 
+  // Compute consecutive Cult Fan / Banisa streak (never leaks current round before landing!)
+  const streakPool =
+    phase === 'reveal' && !dropLanded
+      ? completedResults.slice(0, -1)
+      : completedResults;
+  let rareStreak = 0;
+  for (let i = streakPool.length - 1; i >= 0; i--) {
+    if (streakPool[i].tier === 'cult' || streakPool[i].tier === 'banisa') {
+      rareStreak += 1;
+    } else {
+      break;
+    }
+  }
+
+  // Fact-only post-drop crowd anchor (zero lecturing)
+  const crowdContextLine = (() => {
+    if (!latestResult || !dropLanded) return null;
+    const obvious = latestResult.mostObviousPick;
+    if (!latestResult.matchedAnswer) {
+      return `Common pick: ${obvious}`;
+    }
+    const pickedObvious =
+      latestResult.matchedAnswer.canonical.toLowerCase() === obvious.toLowerCase();
+    return pickedObvious ? 'Most common pick' : `Common pick: ${obvious}`;
+  })();
+
   // Dynamic diving posture for the Reel Puck + Title (hop -> dive -> tease wobble -> brake!)
   const diverY =
     phase !== 'reveal'
@@ -746,7 +787,7 @@ export function ReelStage({
       : Math.sin(liveRoundFootage * 0.05) * (1.2 + liveVelocity * 2.4);
 
   return (
-    <main className="relative z-10 mx-auto flex w-full max-w-[640px] flex-1 flex-col justify-between px-9 pb-6 pt-3 sm:justify-center sm:px-16 sm:py-6">
+    <main className="relative z-10 mx-auto flex w-full max-w-[640px] flex-1 flex-col justify-start px-7 pb-4 pt-2 sm:justify-center sm:px-16 sm:py-6">
       {/* Subtle urgent crimson edge throb in final 5 seconds */}
       {phase === 'playing' && isUrgent && (
         <div
@@ -824,7 +865,7 @@ export function ReelStage({
         </div>
 
         {/* 2. OPEN 35MM PROJECTOR APERTURE (Zero heavy box cards — clean Krillion focus!) */}
-        <div className="relative flex min-h-[380px] flex-col justify-center">
+        <div className="relative flex min-h-[320px] flex-col justify-center sm:min-h-[380px]">
           <AnimatePresence mode="wait">
             {phase === 'playing' ? (
               /* --- STATE A: CLEAN QUESTION FLOATING INSIDE THE BACKLIT 35MM FILM FRAME --- */
@@ -834,7 +875,7 @@ export function ReelStage({
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -44 }}
                 transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-                className="relative flex flex-col rounded-2xl bg-[#0D0D12]/68 px-5 py-6 backdrop-blur-[2px] sm:px-8 sm:py-8"
+                className="relative flex flex-col rounded-2xl bg-[#0D0D12]/68 px-4 py-5 backdrop-blur-[2px] sm:px-8 sm:py-8"
               >
                 {/* Crisp subtle projector gate corner marks */}
                 <span aria-hidden="true" className="pointer-events-none absolute top-2 left-2 h-3 w-3 border-t border-l border-[#E2A83B]/55" />
@@ -842,17 +883,25 @@ export function ReelStage({
                 <span aria-hidden="true" className="pointer-events-none absolute bottom-2 left-2 h-3 w-3 border-b border-l border-[#E2A83B]/55" />
                 <span aria-hidden="true" className="pointer-events-none absolute right-2 bottom-2 h-3 w-3 border-r border-b border-[#E2A83B]/55" />
 
-                {/* Category + Tabular Countdown */}
-                <div className="flex items-center justify-between gap-4">
-                  <span className="inline-flex items-center gap-2 font-mono-tabular text-xs tracking-wider text-[#B6B0A4]">
-                    <Clapperboard className="h-3.5 w-3.5 text-[#E2A83B]" />
-                    <span>{round.category.toUpperCase()}</span>
-                  </span>
+                {/* Category + Optional Rare Streak + Tabular Countdown */}
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-2 font-mono-tabular text-xs tracking-wider text-[#B6B0A4]">
+                    <Clapperboard className="h-3.5 w-3.5 shrink-0 text-[#E2A83B]" />
+                    <span className="truncate">{round.category.toUpperCase()}</span>
+                    {rareStreak >= 2 && (
+                      <>
+                        <span aria-hidden="true" className="text-[#96938B]">·</span>
+                        <span className="shrink-0 font-semibold text-[#E2A83B]">
+                          {rareStreak}× STREAK
+                        </span>
+                      </>
+                    )}
+                  </div>
                   <motion.span
                     data-testid="round-timer-seconds"
                     animate={isUrgent ? { scale: [1, 1.1, 1] } : { scale: 1 }}
                     transition={isUrgent ? { duration: 0.7, repeat: Infinity } : { duration: 0.2 }}
-                    className={`font-mono-tabular text-xl font-semibold tracking-tight transition-colors ${
+                    className={`shrink-0 font-mono-tabular text-xl font-semibold tracking-tight transition-colors ${
                       isUrgent
                         ? 'text-[#E06C6C]'
                         : slateReady
@@ -865,7 +914,7 @@ export function ReelStage({
                 </div>
 
                 {/* 60fps Timer Filament */}
-                <div className="mt-3 h-[3px] w-full overflow-hidden rounded-full bg-[#F3EFE6]/12">
+                <div className="mt-2.5 h-[3px] w-full overflow-hidden rounded-full bg-[#F3EFE6]/12 sm:mt-3">
                   <div
                     ref={timerBarRef}
                     data-testid="round-timer-bar"
@@ -878,16 +927,12 @@ export function ReelStage({
                 </div>
 
                 {/* Hero Prompt Question */}
-                <h1 className="mt-6 font-display text-[32px] leading-[1.13] text-[#F3EFE6] text-balance sm:text-[42px]">
+                <h1 className="mt-4 font-display text-[28px] leading-[1.13] text-[#F3EFE6] text-balance sm:mt-6 sm:text-[42px]">
                   {round.prompt}
                 </h1>
 
-                <p className="mt-2.5 text-xs text-[#A8A399]">
-                  Obvious hits stop early — rarer Telugu cinema cuts roll farther down the 35mm reel.
-                </p>
-
                 {/* Input Form */}
-                <form onSubmit={handleSubmit} className="mt-6" noValidate>
+                <form onSubmit={handleSubmit} className="mt-5 sm:mt-6" noValidate>
                   <div
                     key={shakeCount}
                     className={`flex items-stretch gap-2.5 ${shakeCount > 0 ? 'animate-shake' : ''}`}
@@ -929,8 +974,8 @@ export function ReelStage({
                     </motion.button>
                   </div>
 
-                  {/* Reserved Feedback / Slate Lead-In */}
-                  <div className="mt-3 min-h-[26px]" role="status" aria-live="polite">
+                  {/* Reserved Feedback + Missed History */}
+                  <div className="mt-2.5 min-h-[26px] space-y-1" role="status" aria-live="polite">
                     <AnimatePresence mode="wait">
                       {feedback ? (
                         <motion.div
@@ -947,22 +992,23 @@ export function ReelStage({
                           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                           <span>{feedback.message}</span>
                         </motion.div>
-                      ) : !slateReady ? (
-                        <motion.div
-                          key="slate-read"
-                          initial={{ opacity: 0 }}
-                          animate={{ opacity: 1 }}
-                          exit={{ opacity: 0 }}
-                          className="font-mono-tabular text-[11px] tracking-wider text-[#E2A83B]"
-                        >
-                          SLATE LOCKED · CAMERA ROLLS IN {leadCount}… (TYPE TO START)
-                        </motion.div>
                       ) : null}
                     </AnimatePresence>
+
+                    {rejectedGuesses.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono-tabular text-[11px] text-[#7E7B74]">
+                        <span>Missed:</span>
+                        {rejectedGuesses.map((item, idx) => (
+                          <span key={`${item}-${idx}`} className="line-through">
+                            {item}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </form>
 
-                {/* Quiet Skip Control */}
+                {/* Quiet Give Up Control */}
                 <div className="mt-2 flex justify-center">
                   <button
                     type="button"
@@ -970,7 +1016,7 @@ export function ReelStage({
                     className="inline-flex min-h-[42px] items-center gap-2 rounded-lg px-4 py-2 text-xs font-medium text-[#A8A399] transition-colors hover:bg-[#18181D]/80 hover:text-[#E06C6C]"
                   >
                     <FastForward className="h-3.5 w-3.5" />
-                    <span>Blanking out? Skip to Assam</span>
+                    <span>Give up</span>
                   </button>
                 </div>
               </motion.section>
@@ -1122,7 +1168,7 @@ export function ReelStage({
                   </motion.div>
 
                   {/* TIER VERDICT SLOT — Strictly Hidden Until The Reel Stops! (Zero Layout Jump!) */}
-                  <div className="mt-5 flex min-h-[76px] flex-col items-center justify-center">
+                  <div className="mt-5 flex min-h-[92px] flex-col items-center justify-center">
                     <AnimatePresence mode="wait">
                       {dropLanded ? (
                         <motion.div
@@ -1132,7 +1178,7 @@ export function ReelStage({
                           transition={{ type: 'spring', stiffness: 320, damping: 20 }}
                           className="flex flex-col items-center gap-1.5"
                         >
-                          <div className="flex items-center gap-2.5">
+                          <div className="flex flex-wrap items-center justify-center gap-2">
                             <span
                               data-testid="reveal-tier-label"
                               className="font-mono-tabular text-sm font-bold tracking-[0.22em] uppercase"
@@ -1140,20 +1186,17 @@ export function ReelStage({
                             >
                               {finalTierMeta.label}
                             </span>
-                            {isRareWin && (
+                            {rareStreak >= 2 && isRareWin && (
                               <>
                                 <span aria-hidden="true" className="text-[#96938B]">·</span>
-                                <span
-                                  className="font-mono-tabular text-xs font-semibold tracking-[0.14em] uppercase"
-                                  style={{ color: '#F3EFE6' }}
-                                >
-                                  {latestResult.tier === 'banisa' ? 'Full 35mm Cut' : 'Cult Print'}
+                                <span className="font-mono-tabular text-xs font-bold tracking-wider text-[#E2A83B]">
+                                  {rareStreak}× STREAK
                                 </span>
                               </>
                             )}
                           </div>
 
-                          <p className="text-xs text-[#B6B0A4] sm:text-[13px]">
+                          <p className="text-xs text-[#C6C0B4] sm:text-[13px]">
                             {latestResult.matchedAnswer
                               ? [
                                   latestResult.matchedAnswer.year
@@ -1164,12 +1207,16 @@ export function ReelStage({
                                 ]
                                   .filter(Boolean)
                                   .join(' · ')
-                              : `${
-                                  latestResult.status === 'skipped'
-                                    ? 'Skipped reel'
-                                    : 'Time expired'
-                                } · Film jammed at leader`}
+                              : latestResult.status === 'skipped'
+                              ? 'Gave up'
+                              : 'Time up'}
                           </p>
+
+                          {crowdContextLine && (
+                            <p className="font-mono-tabular text-[11px] tracking-wide text-[#96938B]">
+                              {crowdContextLine}
+                            </p>
+                          )}
                         </motion.div>
                       ) : (
                         <motion.div
@@ -1180,12 +1227,12 @@ export function ReelStage({
                           className="font-mono-tabular text-xs tracking-[0.2em] text-[#B6B0A4] uppercase"
                         >
                           {isAssamReveal
-                            ? 'Snapping…'
+                            ? 'Jammed'
                             : dropMotionPhase === 'tease'
-                            ? 'Slowing down…?'
+                            ? 'Braking…'
                             : dropMotionPhase === 'surge'
-                            ? 'Still rolling!'
-                            : 'Unspooling 35mm reel…'}
+                            ? 'Breakaway!'
+                            : 'Rolling…'}
                         </motion.div>
                       )}
                     </AnimatePresence>
@@ -1206,7 +1253,7 @@ export function ReelStage({
                         className="inline-flex min-h-[50px] items-center justify-center gap-2 rounded-xl bg-[#E2A83B] px-8 py-3 text-sm font-semibold text-[#0E0E11] shadow-[0_10px_28px_rgba(226,168,59,0.3)] transition-colors duration-150 hover:bg-[#ebb54f] whitespace-nowrap"
                       >
                         <span>
-                          {latestResult.roundNumber === totalRounds ? 'See Results' : 'Next Reel'}
+                          {latestResult.roundNumber === totalRounds ? 'Final Cut' : 'Next Reel'}
                         </span>
                         <ArrowRight className="h-4 w-4" />
                       </motion.button>
@@ -1217,7 +1264,7 @@ export function ReelStage({
                         data-testid="reveal-next-btn"
                         className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-4 py-2 font-mono-tabular text-[11px] tracking-wider text-[#96938B] transition-colors hover:text-[#F3EFE6]"
                       >
-                        <span>Skip drop (Enter)</span>
+                        <span>Skip</span>
                       </button>
                     )}
                   </div>

@@ -24,6 +24,7 @@ interface CinemaBackdropProps {
   roundNumber: number;
   archivalCut: boolean;
   isUrgent?: boolean;
+  rareStreak?: number;
   burst?: BackdropBurst | null;
   liveReelRef?: MutableRefObject<LiveReelMotion>;
 }
@@ -135,6 +136,7 @@ export function CinemaBackdrop({
   roundNumber,
   archivalCut,
   isUrgent = false,
+  rareStreak = 0,
   burst = null,
   liveReelRef,
 }: CinemaBackdropProps) {
@@ -145,13 +147,14 @@ export function CinemaBackdrop({
     roundNumber,
     archivalCut,
     isUrgent,
+    rareStreak,
   });
   const pendingBurstRef = useRef<BackdropBurst | null>(null);
   const lastBurstKeyRef = useRef<number>(0);
 
   useEffect(() => {
-    stateRef.current = { phase, runningScore, roundNumber, archivalCut, isUrgent };
-  }, [phase, runningScore, roundNumber, archivalCut, isUrgent]);
+    stateRef.current = { phase, runningScore, roundNumber, archivalCut, isUrgent, rareStreak };
+  }, [phase, runningScore, roundNumber, archivalCut, isUrgent, rareStreak]);
 
   useEffect(() => {
     if (burst && burst.key !== lastBurstKeyRef.current) {
@@ -242,6 +245,7 @@ export function CinemaBackdrop({
         runningScore: fallbackScore,
         archivalCut: isArchival,
         isUrgent: urgentNow,
+        rareStreak: hotStreak,
       } = stateRef.current;
 
       const live = liveReelRef?.current;
@@ -306,8 +310,16 @@ export function CinemaBackdrop({
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, width, height);
 
-      // Subtle jam vibration on Assam
-      const jamJitterX = isJammed && !prefersReducedMotion ? Math.sin(now * 0.09) * 6 : 0;
+      // Subtle jam vibration on Assam OR faint gate chatter in final 5 seconds
+      const jamJitterX = isJammed && !prefersReducedMotion
+        ? Math.sin(now * 0.09) * 6
+        : urgentNow && curPhase === 'playing' && !prefersReducedMotion
+        ? Math.sin(now * 0.065) * 1.15
+        : 0;
+      const urgentChatterY =
+        urgentNow && curPhase === 'playing' && !prefersReducedMotion
+          ? Math.cos(now * 0.08) * 0.9
+          : 0;
 
       // 2. CRYSTAL-CLEAR BACKLIT 35MM FILM STRIP (Centered Hero Architecture)
       const isWide = width >= 900;
@@ -331,13 +343,16 @@ export function CinemaBackdrop({
       // Warm backlit projector light-table glow directly behind the translucent 35mm strip
       const tableGlow = ctx.createRadialGradient(
         width * 0.5,
-        height * 0.5,
+        height * 0.5 + urgentChatterY,
         40,
         width * 0.5,
-        height * 0.5,
+        height * 0.5 + urgentChatterY,
         Math.max(stripW * 0.62, height * 0.52)
       );
-      tableGlow.addColorStop(0, palette.frameTint);
+      tableGlow.addColorStop(
+        0,
+        hotStreak >= 2 ? 'rgba(235, 178, 66, 0.165)' : palette.frameTint
+      );
       tableGlow.addColorStop(0.68, 'rgba(20, 19, 25, 0.55)');
       tableGlow.addColorStop(1, 'rgba(8, 8, 11, 0.92)');
       ctx.fillStyle = tableGlow;

@@ -119,7 +119,7 @@ export function renderTicketStubCanvas(
   ctx.fillStyle = '#E2A83B';
   ctx.font = '600 22px "JetBrains Mono", monospace';
   ctx.textAlign = 'center';
-  ctx.fillText(`ADMIT ONE  ·  EDITION ${editionCode}  ·  TELUGU CINEMA TRIVIA`, centerX, topY + 84);
+  ctx.fillText(`ADMIT ONE  ·  EDITION ${editionCode}  ·  CHITRAM`, centerX, topY + 84);
 
   // Wordmark: చిత్రం · CHITRAM
   ctx.fillStyle = '#F3EFE6';
@@ -174,7 +174,7 @@ export function renderTicketStubCanvas(
         ? result.matchedAnswer.canonical
         : 'Assam'
       : result.shortLabel;
-    ctx.fillText(truncateText(ctx, primaryLabel, 420), innerX + 122, y - 1);
+    ctx.fillText(truncateText(ctx, primaryLabel, 350), innerX + 122, y - 1);
 
     // Sub-label
     ctx.fillStyle = '#96938B';
@@ -182,13 +182,13 @@ export function renderTicketStubCanvas(
     const secondaryLabel = includeMoviePicks
       ? result.shortLabel
       : `${tier.label} · ${tier.tagline}`;
-    ctx.fillText(truncateText(ctx, secondaryLabel, 420), innerX + 122, y + 23);
+    ctx.fillText(truncateText(ctx, secondaryLabel, 350), innerX + 122, y + 23);
 
     // Right side: Tier Label + Score
     ctx.textAlign = 'right';
     ctx.fillStyle = tier.color;
-    ctx.font = '600 20px "JetBrains Mono", monospace';
-    ctx.fillText(tier.label.toUpperCase(), innerX + innerW - 184, y + 6);
+    ctx.font = '600 18px "JetBrains Mono", monospace';
+    ctx.fillText(tier.label.toUpperCase(), innerX + innerW - 180, y + 6);
 
     ctx.fillStyle = result.score > 0 ? '#F3EFE6' : '#96938B';
     ctx.font = '700 24px "JetBrains Mono", monospace';
@@ -212,7 +212,7 @@ export function renderTicketStubCanvas(
   ctx.textAlign = 'left';
   ctx.fillStyle = '#96938B';
   ctx.font = '500 20px "JetBrains Mono", monospace';
-  ctx.fillText('TOTAL REEL FOOTAGE', innerX + 24, notchY + 54);
+  ctx.fillText('FINAL FOOTAGE', innerX + 24, notchY + 54);
 
   ctx.fillStyle = '#E2A83B';
   ctx.font = '700 84px "JetBrains Mono", monospace';
@@ -271,7 +271,7 @@ export function renderTicketStubCanvas(
   ctx.fillStyle = '#96938B';
   ctx.font = '500 17px "JetBrains Mono", monospace';
   ctx.fillText(
-    includeMoviePicks ? 'SPOILER EDITION · PICKS INCLUDED' : 'SPOILER-FREE TICKET STUB',
+    includeMoviePicks ? 'PICKS SHOWN' : 'SPOILER-FREE',
     innerX + innerW - 24,
     notchY + 168
   );
@@ -293,5 +293,5 @@ export function renderTicketStubCanvas(
   ctx.textAlign = 'center';
   ctx.fillStyle = '#6E6B64';
   ctx.font = '500 18px "JetBrains Mono", monospace';
-  ctx.fillText(`CHITRAM DAILY  ·  ${editionCode}  ·  PLAY DAILY AT 00:00 IST`, centerX, bottomY - 36);
+  ctx.fillText(`CHITRAM  ·  ${editionCode}  ·  NEW EDITION AT 00:00 IST`, centerX, bottomY - 36);
 }

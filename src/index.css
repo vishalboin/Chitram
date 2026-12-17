@@ -234,7 +234,7 @@
 }
 
 .animate-leader-hand {
-  animation: leader-hand-sweep 560ms linear forwards;
+  animation: leader-hand-sweep 290ms linear forwards;
 }
 
 @keyframes leader-numeral-pop {
@@ -253,7 +253,7 @@
 }
 
 .animate-leader-numeral {
-  animation: leader-numeral-pop 240ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: leader-numeral-pop 190ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-leader-sweep {
@@ -264,7 +264,7 @@
     rgba(226, 168, 59, 0) 110deg,
     rgba(226, 168, 59, 0) 360deg
   );
-  animation: leader-hand-sweep 560ms linear forwards;
+  animation: leader-hand-sweep 290ms linear forwards;
 }
 
 /* Subtle vertical celluloid gate scratch jitter */

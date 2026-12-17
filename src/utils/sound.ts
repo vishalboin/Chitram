@@ -266,6 +266,30 @@ export function playSprocketPulse(footageRatio: number): void {
   }
 }
 
+/** Crisp 1-second mechanical projector escapement tick during final 5 seconds */
+export function playUrgentTick(secondsLeft: number): void {
+  try {
+    const ctx = getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    const freq = secondsLeft <= 2 ? 780 : 620;
+    osc.frequency.setValueAtTime(freq, now);
+    osc.frequency.exponentialRampToValueAtTime(freq * 0.65, now + 0.04);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.036, now + 0.006);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.055);
+  } catch {
+    // Silent fallback
+  }
+}
+
 
 
 

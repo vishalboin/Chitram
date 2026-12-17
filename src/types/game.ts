@@ -35,6 +35,8 @@ export interface TrapEntry {
 export interface PromptConstraints {
   startsWith?: string;
   maxWords?: number;
+  minWords?: number;
+  exactWords?: number;
 }
 
 export interface RoundPrompt {

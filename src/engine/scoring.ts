@@ -19,16 +19,16 @@ export const TIERS: Record<TierId, TierMeta> = {
     color: '#C84B4B',
     minScore: 0,
     maxScore: 0,
-    tagline: 'No pick locked',
+    tagline: 'No lock',
   },
   routine: {
     id: 'routine',
-    label: 'Routine',
+    label: 'Casual Audience',
     emoji: '😐',
     color: '#7E848E',
     minScore: 50,
     maxScore: 250,
-    tagline: 'Popular pick',
+    tagline: 'Crowd pick',
   },
   cinephile: {
     id: 'cinephile',
@@ -37,7 +37,7 @@ export const TIERS: Record<TierId, TierMeta> = {
     color: '#3C91A6',
     minScore: 251,
     maxScore: 550,
-    tagline: 'Solid recall',
+    tagline: 'Good recall',
   },
   cult: {
     id: 'cult',
@@ -46,7 +46,7 @@ export const TIERS: Record<TierId, TierMeta> = {
     color: '#DE7A22',
     minScore: 551,
     maxScore: 850,
-    tagline: 'Cult classic or meme favorite',
+    tagline: 'Cult favorite',
   },
   banisa: {
     id: 'banisa',
@@ -55,9 +55,26 @@ export const TIERS: Record<TierId, TierMeta> = {
     color: '#E2A83B',
     minScore: 851,
     maxScore: 1000,
-    tagline: 'Deep archival cut',
+    tagline: 'Rare pick',
   },
 };
+
+export interface CrewRankMilestone {
+  score: number;
+  title: string;
+  rulerLabel: string;
+  short: string;
+  color: string;
+}
+
+export const CREW_RANK_MILESTONES: CrewRankMilestone[] = [
+  { score: 0, title: 'Spot Boy', rulerLabel: 'Spot Boy', short: '0', color: '#96938B' },
+  { score: 1000, title: 'Junior Artist', rulerLabel: 'Junior Artist', short: '1k', color: '#7E848E' },
+  { score: 2500, title: 'Assistant Director', rulerLabel: 'Asst. Director', short: '2.5k', color: '#3C91A6' },
+  { score: 4000, title: 'Co-Director', rulerLabel: 'Co-Director', short: '4k', color: '#DE7A22' },
+  { score: 5500, title: 'Director', rulerLabel: 'Director', short: '5.5k', color: '#E2A83B' },
+  { score: 7000, title: 'Master Director', rulerLabel: 'Master Director', short: '7k', color: '#F3EFE6' },
+];
 
 export const RARITY_TRACK_TIERS: Exclude<TierId, 'assam'>[] = [
   'routine',
@@ -132,19 +149,25 @@ export function calculateCalibratedScore(
 }
 
 export function getVerdictForTotal(totalScore: number): { title: string; subtitle: string } {
+  if (totalScore >= 7000) {
+    return { title: 'Master Director', subtitle: 'Every reel rolled to the last frame.' };
+  }
   if (totalScore >= 5500) {
-    return { title: 'Certified TFI Banisa', subtitle: 'Every B-center matinee by heart.' };
+    return { title: 'Director', subtitle: 'Full TFI Banisa command of the print.' };
   }
   if (totalScore >= 4000) {
-    return { title: 'Cult Archivist', subtitle: 'Sharp recall across eras and cuts.' };
+    return { title: 'Co-Director', subtitle: 'Calls the cult picks ahead of the crowd.' };
   }
   if (totalScore >= 2500) {
-    return { title: 'FDFS Cinephile', subtitle: 'Steady instincts across all seven reels.' };
+    return { title: 'Assistant Director', subtitle: 'Knows the script and spots rare frames.' };
   }
   if (totalScore >= 1000) {
-    return { title: 'Matinee Regular', subtitle: 'Safe picks today — unspool rarer cuts next round.' };
+    return { title: 'Junior Artist', subtitle: 'In the frame, rarely the rare cut.' };
   }
-  return { title: 'Assam', subtitle: '25 seconds goes fast.' };
+  if (totalScore > 0) {
+    return { title: 'Spot Boy', subtitle: 'On set. Longer reels ahead.' };
+  }
+  return { title: 'Pack Up', subtitle: 'Camera never rolled.' };
 }
 
 export function formatWhatsAppShareText(run: CompletedDailyRun, editionCode: string): string {

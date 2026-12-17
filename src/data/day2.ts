@@ -19,15 +19,15 @@ export const DAY_2_EDITION: DailyEdition = hydrateEditionWithCatalog({
       mostObviousPick: 'Akhanda',
       maxTier: 'banisa',
       catalogQuery: { actor: 'Nandamuri Balakrishna' },
-      genericMissHint: 'Not recognized as a Balakrishna film — check spelling or try another title!',
+      genericMissHint: 'Not in Balakrishna’s Telugu filmography.',
       traps: [
         {
           terms: ['sarrainodu', 'chatrapathi', 'magadheera', 'pokiri', 'gabbar singh', 'indra', 'rrr', 'baahubali'],
-          message: 'Massive Telugu hit, but Nandamuri Balakrishna isn’t in that one!',
+          message: 'Balakrishna isn’t in that film.',
         },
         {
           terms: ['balayya', 'nbk', 'natasimham', 'jai balayya'],
-          message: 'Name the movie title, not Balakrishna’s nickname!',
+          message: 'Name a Balakrishna film, not the actor.',
         },
       ],
       answers: [
@@ -103,19 +103,19 @@ export const DAY_2_EDITION: DailyEdition = hydrateEditionWithCatalog({
       mostObviousPick: 'Pushpa: The Rise',
       maxTier: 'banisa',
       catalogQuery: { composer: 'Devi Sri Prasad' },
-      genericMissHint: 'Not a Devi Sri Prasad Telugu soundtrack — try another DSP album!',
+      genericMissHint: 'Not a Devi Sri Prasad Telugu soundtrack.',
       traps: [
         {
           terms: ['rrr', 'baahubali', 'magadheera', 'eega', 'yamadonga'],
-          message: 'That soundtrack is M. M. Keeravani, not Devi Sri Prasad!',
+          message: 'Music by M. M. Keeravani, not Devi Sri Prasad.',
         },
         {
           terms: ['ala vaikunthapurramuloo', 'avpl', 'guntur kaaram', 'race gurram', 'dookudu', 'bheemla nayak'],
-          message: 'That’s Thaman S, not Devi Sri Prasad!',
+          message: 'Music by Thaman S, not Devi Sri Prasad.',
         },
         {
           terms: ['pokiri', 'athadu', 'khaleja', 'okkadu', 'tagore', 'indra'],
-          message: 'That soundtrack is Mani Sharma, not Devi Sri Prasad!',
+          message: 'Music by Mani Sharma, not Devi Sri Prasad.',
         },
       ],
       answers: [
@@ -207,15 +207,15 @@ export const DAY_2_EDITION: DailyEdition = hydrateEditionWithCatalog({
       maxTier: 'banisa',
       constraints: { startsWith: 'a', maxWords: 1 },
       catalogQuery: { constraints: { startsWith: 'a', maxWords: 1 } },
-      genericMissHint: 'Must be a single-word original Telugu movie starting with "A"!',
+      genericMissHint: 'Not a recognized one-word "A" Telugu film.',
       traps: [
         {
           terms: ['ala vaikunthapurramuloo', 'attarintiki daredi', 'aravinda sametha', 'aakali rajyam', 'ashta chamma'],
-          message: 'That title has multiple words — one-word title only!',
+          message: 'One-word title only.',
         },
         {
           terms: ['animal', 'amaran', 'aavesham', 'anniyan'],
-          message: 'Not an original Telugu film — Original Telugu only!',
+          message: 'Not original Telugu.',
         },
       ],
       answers: [
@@ -292,15 +292,15 @@ export const DAY_2_EDITION: DailyEdition = hydrateEditionWithCatalog({
       mostObviousPick: 'Bommarillu',
       maxTier: 'banisa',
       catalogQuery: { studio: 'Sri Venkateswara Creations' },
-      genericMissHint: 'Not a Sri Venkateswara Creations production — check banner or try another!',
+      genericMissHint: 'Not a Sri Venkateswara Creations film.',
       traps: [
         {
           terms: ['magadheera', 'ala vaikunthapurramuloo', 'avpl', 'geetha govindam', 'sarrainodu'],
-          message: 'That’s Geetha Arts, not Sri Venkateswara Creations!',
+          message: 'Produced by Geetha Arts, not Sri Venkateswara Creations.',
         },
         {
           terms: ['rangasthalam', 'pushpa', 'pushpa 2', 'janatha garage', 'uppena'],
-          message: 'That’s Mythri Movie Makers, not Dil Raju’s banner!',
+          message: 'Produced by Mythri Movie Makers, not Dil Raju.',
         },
       ],
       answers: [
@@ -373,19 +373,19 @@ export const DAY_2_EDITION: DailyEdition = hydrateEditionWithCatalog({
       placeholder: 'Type a villain character name…',
       mostObviousPick: 'Bhallaladeva',
       maxTier: 'banisa',
-      genericMissHint: 'Not recognized as a Telugu cinema villain — name the character, not the actor!',
+      genericMissHint: 'Not a recognized Telugu villain character.',
       traps: [
         {
           terms: ['sonu sood', 'prakash raj', 'jagapathi babu', 'rana daggubati', 'kota srinivasa rao', 'gopichand'],
-          message: 'That’s the actor — name the iconic villain character instead!',
+          message: 'Name the villain character, not the actor.',
         },
         {
           terms: ['arundhati', 'baahubali', 'okkadu', 'sye', 'gabbar singh', 'magadheera', 'rangasthalam'],
-          message: 'That’s the movie title — name the villain character in it!',
+          message: 'Name the villain character, not the movie.',
         },
         {
           terms: ['garuda', 'rolex', 'bhavani master', 'santhanam'],
-          message: 'Not an original Telugu villain — Original Telugu cinema only!',
+          message: 'Not original Telugu.',
         },
       ],
       answers: [
@@ -456,15 +456,15 @@ export const DAY_2_EDITION: DailyEdition = hydrateEditionWithCatalog({
       mostObviousPick: 'Pushpa 2: The Rule',
       maxTier: 'banisa',
       catalogQuery: { year: 2024 },
-      genericMissHint: 'Not recognized as a 2024 Telugu release — double-check the year!',
+      genericMissHint: 'Not a 2024 Telugu release.',
       traps: [
         {
           terms: ['salaar', 'hi nanna', 'dasara', 'bro', 'virupaksha', 'baby', 'waltait veerayya', 'waltair veerayya'],
-          message: 'That released in 2023 — 2024 Telugu releases only!',
+          message: '2023 release — 2024 releases only.',
         },
         {
           terms: ['sankranthiki vasthunam', 'game changer', 'daaku maharaaj', 'thandel', 'kuberaa'],
-          message: 'That released in 2025 — 2024 Telugu releases only!',
+          message: '2025 release — 2024 releases only.',
         },
       ],
       answers: [
@@ -536,15 +536,15 @@ export const DAY_2_EDITION: DailyEdition = hydrateEditionWithCatalog({
       mostObviousPick: 'Indra',
       maxTier: 'banisa',
       catalogQuery: { actor: 'Chiranjeevi' },
-      genericMissHint: 'Not recognized as a Chiranjeevi starrer — try another Megastar film!',
+      genericMissHint: 'Not in Chiranjeevi’s Telugu filmography.',
       traps: [
         {
           terms: ['magadheera', 'rangasthalam', 'rrr', 'dhruva', 'orange'],
-          message: 'That stars Ram Charan, not Megastar Chiranjeevi!',
+          message: 'Stars Ram Charan, not Chiranjeevi.',
         },
         {
           terms: ['gabbar singh', 'kushi', 'thammudu', 'attarintiki daredi'],
-          message: 'That stars Pawan Kalyan, not Chiranjeevi!',
+          message: 'Stars Pawan Kalyan, not Chiranjeevi.',
         },
       ],
       answers: [

@@ -11,9 +11,12 @@ import { normalizeBasic, normalizeTeluguPhonetic } from './phonetic';
 const catalog = masterCatalogRaw as MasterCatalogData;
 
 // Pre-build O(1) lookup indices for people, studios, dubbed films, and Telugu films
-const personNameToId = new Map<string, number>();
+const personNameToIds = new Map<string, number[]>();
 catalog.people.forEach((name, idx) => {
-  personNameToId.set(name.toLowerCase(), idx);
+  const key = name.toLowerCase();
+  const list = personNameToIds.get(key);
+  if (list) list.push(idx);
+  else personNameToIds.set(key, [idx]);
 });
 
 const studioNameToId = new Map<string, number>();
@@ -46,13 +49,51 @@ const PERSON_NAME_ALIASES: Record<string, string[]> = {
   'rajendra prasad': ['rajendra prasad', 'raajendra prasaad'],
   'anushka shetty': ['anushka shetty', 'anushka', 'anushka shetti'],
   samantha: ['samantha', 'samantha ruth prabhu', 'samantha akkineni'],
-  'jr. ntr': ['jr. ntr', 'ntr', 'n. t. rama rao jr'],
+  'jr. ntr': ['jr. ntr', 'n. t. rama rao jr', 'jooniyar en.ti.aar'],
+  'nandamuri balakrishna': ['nandamuri balakrishna', 'nandamuri bala krishna'],
+  nagarjuna: ['nagarjuna', 'akkineni naagaarjuna'],
+  'pawan kalyan': ['pawan kalyan', 'pavan kalyaan'],
+  'ram charan': ['ram charan', 'ram charan teja'],
+  'ravi teja': ['ravi teja', 'ravi theja'],
+  'naga chaitanya': ['naga chaitanya', 'akkineni naga chaitanya'],
+  'ram pothineni': ['ram pothineni'],
+  nithiin: ['nithiin', 'nitin'],
+  gopichand: ['gopichand', 'tottempudi gopichand'],
+  srikanth: ['srikanth', 'meka srikanth'],
+  sunil: ['sunil', 'suneel'],
+  'sai dharam tej': ['sai dharam tej', 'sai durgha tej'],
+  'nandamuri kalyan ram': ['nandamuri kalyan ram', 'kalyan ram'],
+  'manchu vishnu': ['vishnu manchu', 'manchu vishnu'],
+  'manchu manoj': ['manoj manchu', 'manchu manoj'],
+  'mohan babu': ['mohan babu', 'mohan baabu'],
+  naresh: ['naresh', 'vijaya naresh'],
+  tarun: ['tarun', 'tarun kumar'],
+  'tamannaah bhatia': ['tamannaah bhatia', 'tamannaah', 'tamanna'],
+  'kajal aggarwal': ['kajal aggarwal', 'kajal'],
+  'rashmika mandanna': ['rashmika mandanna', 'rashmika'],
+  'shriya saran': ['shriya saran', 'shriyaa saran', 'shriyaa sharan', 'shriya', 'shriyaa'],
+  trisha: ['trisha', 'trisha krishnan'],
+  "ileana d'cruz": ["ileana d'cruz", 'ileana'],
+  'rakul preet singh': ['rakul preet singh', 'rakul preet'],
+  'raashii khanna': ['raashii khanna', 'raashi khanna'],
+  "genelia d'souza": ["genelia d'souza", 'genelia'],
+  'bhumika chawla': ['bhumika chawla', 'bhumika'],
+  'charmme kaur': ['charmme kaur', 'charmi kaur', 'charmi', 'charmme'],
+  'ramya krishna': ['ramya krishna', 'ramya krishnan'],
+  soundarya: ['soundarya', 'saundarya'],
+  simran: ['simran', 'simran bagga'],
+  roja: ['roja', 'roja selvamani'],
+  ali: ['ali', 'aalee'],
+  'kota srinivasa rao': ['kota srinivasa rao', 'kota shreenivaasaraavu'],
+  'tanikella bharani': ['tanikella bharani', 'thanikella bharani'],
+  'm. s. narayana': ['m. s. narayana', 'ms narayana', 'em.es.naaraayana'],
+  priyadarshi: ['priyadarshi', 'priyadarshi pulikonda'],
   'k. chakravarthy': ['k. chakravarthy', 'chakravarthy'],
-  'ghantasala': ['ghantasala', 'ghantasala venkateswara rao'],
-  'satyam': ['satyam', 'chellapilla satyam'],
+  ghantasala: ['ghantasala', 'ghantasala venkateswara rao'],
+  satyam: ['satyam', 'chellapilla satyam'],
   'v. madhusudhana rao': ['v. madhusudhana rao', 'v. madhusudhan rao'],
   't. rama rao': ['t. rama rao', 'tatineni rama rao'],
-  'jandhyala': ['jandhyala', 'jandhyala subramanya sastry'],
+  jandhyala: ['jandhyala', 'jandhyala subramanya sastry'],
   'kodi ramakrishna': ['kodi ramakrishna', 'kodi raamakrushna'],
   'dasari narayana rao': ['dasari narayana rao', 'dasari yoganand'],
   'tharun bhascker': ['tharun bhascker', 'tharun bhascker dhaassyam'],
@@ -71,8 +112,8 @@ function resolvePersonIds(name: string): number[] {
   const variants = PERSON_NAME_ALIASES[key] ?? [key];
   const ids: number[] = [];
   for (const variant of variants) {
-    const id = personNameToId.get(variant);
-    if (id != null) ids.push(id);
+    const matched = personNameToIds.get(variant);
+    if (matched) ids.push(...matched);
   }
   return ids;
 }
@@ -174,9 +215,25 @@ function filmMatchesQuery(film: CompactCatalogFilm, query: CatalogRoundQuery): b
     if (!isSeq) return false;
   }
 
+  if (query.exactWords !== undefined) {
+    const words = normalizeBasic(film.title).split(' ').filter(Boolean);
+    if (words.length !== query.exactWords) return false;
+  }
+
+  if (query.minWords !== undefined) {
+    const words = normalizeBasic(film.title).split(' ').filter(Boolean);
+    if (words.length < query.minWords) return false;
+  }
+
   if (query.constraints) {
     const cleaned = normalizeBasic(film.title);
     const words = cleaned.split(' ').filter(Boolean);
+    if (query.constraints.exactWords && words.length !== query.constraints.exactWords) {
+      return false;
+    }
+    if (query.constraints.minWords && words.length < query.constraints.minWords) {
+      return false;
+    }
     if (query.constraints.maxWords && words.length > query.constraints.maxWords) {
       return false;
     }
@@ -227,7 +284,54 @@ export function buildRoundAnswersFromCatalog(
     }
   }
 
-  // 2. Append every qualifying catalog film not already in curatedSeeds (highest popularity first)
+  // 2. If query defines curatedTitles (genres, plot hooks, hero roles, milestones, casting twists),
+  // hydrate each curated film directly from the 8,754-film catalog so aliases, years & rarity scores are exact.
+  if (query.curatedTitles && query.curatedTitles.length > 0) {
+    for (let i = 0; i < query.curatedTitles.length; i++) {
+      const rawTitle = query.curatedTitles[i];
+      const b = normalizeBasic(rawTitle);
+      const p = normalizeTeluguPhonetic(rawTitle);
+      if (!p) continue;
+
+      const matched =
+        (b && filmBasicIndex.get(b)) ||
+        (p && filmPhoneticIndex.get(p)) ||
+        catalogByPhonetic.get(p)?.[0];
+
+      const key = matched ? normalizeTeluguPhonetic(matched.title) : p;
+      if (!key || byTitleKey.has(key)) continue;
+
+      if (matched) {
+        byTitleKey.set(key, {
+          id: `cat-${matched.id}`,
+          canonical: matched.title,
+          ...(matched.year ? { year: matched.year } : {}),
+          ...(matched.aliases ? { aliases: matched.aliases } : {}),
+          baselinePopularity: matched.popularity,
+          pickCount: matched.pickCount,
+        });
+      } else {
+        // Fallback for brand-new or alternate-spelled Telugu films not yet in JSON snapshot
+        const fallbackPop = Math.max(0.28, Math.min(0.84, 0.78 - (i / Math.max(1, query.curatedTitles.length)) * 0.48));
+        byTitleKey.set(key, {
+          id: `cur-${b.replace(/\s+/g, '-')}`,
+          canonical: rawTitle,
+          baselinePopularity: Number(fallbackPop.toFixed(2)),
+          pickCount: Math.max(8, Math.round(fallbackPop * 240)),
+        });
+      }
+    }
+
+    const curatedResult = Array.from(byTitleKey.values()).sort(
+      (a, b) => b.baselinePopularity - a.baselinePopularity
+    );
+    if (cacheKey) {
+      queryResultCache.set(cacheKey, curatedResult);
+    }
+    return curatedResult;
+  }
+
+  // 3. Append every qualifying catalog film not already in curatedSeeds (highest popularity first)
   for (const film of sortedFilmsByPop) {
     if (!filmMatchesQuery(film, query)) continue;
 
@@ -298,54 +402,70 @@ export function findMismatchReasonInCatalog(
   const yrLabel = film.year ? ` (${film.year})` : '';
 
   if (query.year !== undefined && film.year && film.year !== query.year) {
-    return `${film.title}${yrLabel} released in ${film.year} — ${query.year} Telugu releases only!`;
+    return `${film.title}${yrLabel} — ${query.year} releases only.`;
   }
   if (query.yearRange && film.year && (film.year < query.yearRange[0] || film.year > query.yearRange[1])) {
-    return `${film.title}${yrLabel} released in ${film.year} — ${query.yearRange[0]}–${query.yearRange[1]} releases only!`;
+    return `${film.title}${yrLabel} — ${query.yearRange[0]}–${query.yearRange[1]} releases only.`;
   }
   if (query.titleIncludesAny && query.titleIncludesAny.length > 0) {
     const sample = query.titleIncludesAny
       .slice(0, 3)
       .map((w) => `"${w[0].toUpperCase()}${w.slice(1)}"`)
       .join(' / ');
-    return `${film.title}${yrLabel} doesn’t contain ${sample} in the title!`;
+    return `${film.title}${yrLabel} — needs ${sample} in the title.`;
   }
   if (query.hasNumberInTitle) {
-    return `${film.title}${yrLabel} doesn’t have a number in its title!`;
+    return `${film.title}${yrLabel} — no number in the title.`;
   }
   if (query.isSequel) {
-    return `${film.title}${yrLabel} isn’t a Telugu sequel / Part 2!`;
+    return `${film.title}${yrLabel} — not a sequel.`;
   }
   if (query.actor) {
-    return `${film.title}${yrLabel} is a Telugu film, but doesn’t star ${query.actor}!`;
+    return `${film.title}${yrLabel} — doesn’t star ${query.actor}.`;
   }
   if (query.composer) {
     const actualComp = film.composers?.[0] != null ? catalog.people[film.composers[0]] : null;
     if (actualComp && actualComp.toLowerCase() !== query.composer.toLowerCase()) {
-      return `${film.title}${yrLabel} has music by ${actualComp}, not ${query.composer}!`;
+      return `${film.title}${yrLabel} — music by ${actualComp}.`;
     }
-    return `${film.title}${yrLabel} wasn’t composed by ${query.composer}!`;
+    return `${film.title}${yrLabel} — not scored by ${query.composer}.`;
   }
   if (query.director) {
     const actualDir = film.directors?.[0] != null ? catalog.people[film.directors[0]] : null;
     if (actualDir && actualDir.toLowerCase() !== query.director.toLowerCase()) {
-      return `${film.title}${yrLabel} was directed by ${actualDir}, not ${query.director}!`;
+      return `${film.title}${yrLabel} — directed by ${actualDir}.`;
     }
-    return `${film.title}${yrLabel} wasn’t directed by ${query.director}!`;
+    return `${film.title}${yrLabel} — not directed by ${query.director}.`;
   }
   if (query.studio) {
     const actualStudio = film.studios?.[0] != null ? catalog.studios[film.studios[0]] : null;
     if (actualStudio && actualStudio.toLowerCase() !== query.studio.toLowerCase()) {
-      return `${film.title}${yrLabel} was produced by ${actualStudio}, not ${query.studio}!`;
+      return `${film.title}${yrLabel} — produced by ${actualStudio}.`;
     }
-    return `${film.title}${yrLabel} isn’t a ${query.studio} production!`;
+    return `${film.title}${yrLabel} — not a ${query.studio} film.`;
   }
   if (query.remakeOfLangs && query.remakeOfLangs.length > 0) {
     const actualLang = film.remakeOfLangs?.[0];
     if (actualLang && !query.remakeOfLangs.includes(actualLang)) {
-      return `${film.title}${yrLabel} is a ${actualLang} remake — ${query.remakeOfLangs.join(' or ')} remakes only!`;
+      return `${film.title}${yrLabel} — ${actualLang} remake, not ${query.remakeOfLangs.join('/')}.`;
     }
-    return `${film.title}${yrLabel} is an original Telugu film, not a ${query.remakeOfLangs.join('/')} remake!`;
+    return `${film.title}${yrLabel} — original Telugu, not a remake.`;
+  }
+
+  if (query.exactWords !== undefined) {
+    const wc = normalizeBasic(film.title).split(' ').filter(Boolean).length;
+    if (wc !== query.exactWords) {
+      return `${film.title}${yrLabel} — ${query.exactWords === 1 ? 'one-word titles only.' : `needs exactly ${query.exactWords} words.`}`;
+    }
+  }
+  if (query.minWords !== undefined) {
+    const wc = normalizeBasic(film.title).split(' ').filter(Boolean).length;
+    if (wc < query.minWords) {
+      return `${film.title}${yrLabel} — needs at least ${query.minWords} words.`;
+    }
+  }
+  if (query.curatedTitles && query.curatedTitles.length > 0) {
+    return null;
   }
 
   return null;

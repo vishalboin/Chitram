@@ -168,13 +168,13 @@ export function SummaryScreen({
           >
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono-tabular text-[#96938B]">
               <span>
-                {isUnlimited ? `UNLIMITED · REEL ${edition.editionCode}` : `EDITION ${edition.editionCode}`} · FINAL SCREENING
-                {effectiveRun.archivalCut ? ' · 35MM ARCHIVAL CUT' : ''}
+                {isUnlimited ? `UNLIMITED ${edition.editionCode}` : `EDITION ${edition.editionCode}`}
+                {effectiveRun.archivalCut ? ' · 35MM CUT' : ''}
               </span>
               {isUnlimited ? (
                 <span className="inline-flex items-center gap-1.5 text-[#E2A83B]">
                   <Shuffle className="h-3.5 w-3.5" />
-                  <span>DYNAMIC CATALOG DRAFT</span>
+                  <span>RANDOM DRAFT</span>
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1.5 text-[#F3EFE6]">
@@ -201,7 +201,7 @@ export function SummaryScreen({
                   {rolledFinalScore.toLocaleString('en-IN')}
                 </div>
                 <div className="mt-1 font-mono-tabular text-xs text-[#96938B]">
-                  OUT OF 7,000 FT
+                  / 7,000 FT
                 </div>
               </div>
             </div>
@@ -209,8 +209,8 @@ export function SummaryScreen({
             {/* Interactive 7-Reel 35mm Film Strip Print (visualizes footage spooled per reel) */}
             <div className="mt-6 rounded-xl border border-[#282830] bg-[#101015]/95 p-4">
               <div className="mb-3 flex items-center justify-between text-[10px] font-mono-tabular tracking-wider text-[#96938B]">
-                <span>7-REEL 35MM FOOTAGE PRINT · CLICK A REEL TO INSPECT</span>
-                <span>1,000 FT / REEL</span>
+                <span>REEL BREAKDOWN</span>
+                <span>TAP ANY REEL</span>
               </div>
               <div
                 aria-label="Seven-reel 35mm footage print chart"
@@ -291,9 +291,45 @@ export function SummaryScreen({
               </div>
             </div>
 
+            {/* Immediate Mobile Share Strip (above the 7-row log so sharing takes zero scrolling!) */}
+            <div className="mt-5 flex flex-col gap-2.5 lg:hidden">
+              <div className="grid grid-cols-2 gap-2.5">
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.97 }}
+                  onClick={handleCopyWhatsApp}
+                  className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-[#E2A83B] px-4 py-2.5 text-sm font-semibold text-[#0E0E11] transition-colors hover:bg-[#ebb54f] whitespace-nowrap"
+                >
+                  {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                  <span>{copied ? 'Copied' : 'Copy Result'}</span>
+                </motion.button>
+                <motion.a
+                  href={whatsappHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  whileTap={{ scale: 0.97 }}
+                  className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-[#2E2E3A] bg-[#202027] px-4 py-2.5 text-sm font-medium text-[#F3EFE6] transition-colors hover:bg-[#272730] whitespace-nowrap"
+                >
+                  <MessageCircle className="h-4 w-4 text-[#E2A83B]" />
+                  <span>WhatsApp</span>
+                </motion.a>
+              </div>
+              {isUnlimited && (
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.98 }}
+                  onClick={handleCopyPartyLink}
+                  className="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-[#282830] bg-[#121217] px-4 py-2 text-xs font-medium text-[#F3EFE6] transition-colors hover:border-[#E2A83B]/40 hover:text-[#E2A83B]"
+                >
+                  {copiedLink ? <Check className="h-3.5 w-3.5 text-[#E2A83B]" /> : <Link2 className="h-3.5 w-3.5 text-[#E2A83B]" />}
+                  <span>{copiedLink ? 'Challenge Link Copied' : 'Copy Challenge Link'}</span>
+                </motion.button>
+              )}
+            </div>
+
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3 pt-1">
               <div className="font-mono-tabular text-xs text-[#96938B]">
-                {effectiveRun.results.filter((r) => r.status === 'answered').length}/7 reels unlocked
+                {effectiveRun.results.filter((r) => r.status === 'answered').length}/7 locked
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <motion.button
@@ -304,7 +340,7 @@ export function SummaryScreen({
                   className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-[#E2A83B]/40 bg-[#E2A83B]/12 px-3 py-1.5 text-xs font-semibold text-[#E2A83B] transition-colors hover:bg-[#E2A83B]/20 whitespace-nowrap shrink-0"
                 >
                   <Shuffle className="h-3.5 w-3.5" />
-                  <span>{isUnlimited ? 'Draft New 7 Reels' : 'Try Unlimited Reels'}</span>
+                  <span>{isUnlimited ? 'New 7 Reels' : 'Unlimited Reels'}</span>
                 </motion.button>
                 <motion.button
                   type="button"
@@ -314,7 +350,7 @@ export function SummaryScreen({
                   className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-[#96938B] transition-colors hover:bg-[#202027] hover:text-[#F3EFE6] whitespace-nowrap shrink-0"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
-                  <span>{isUnlimited ? 'Replay This Reel' : 'Practice Replay'}</span>
+                  <span>Replay</span>
                 </motion.button>
               </div>
             </div>
@@ -330,10 +366,10 @@ export function SummaryScreen({
           >
             <div className="flex items-center justify-between border-b border-[#282830] pb-3">
               <h2 className="text-xs font-mono-tabular tracking-wider text-[#96938B]">
-                7-REEL LOG · BANISA CUTS
+                7-REEL LOG
               </h2>
               <span className="text-xs font-mono-tabular text-[#96938B]">
-                {effectiveRun.results.filter((r) => r.status === 'answered').length}/7 SOLVED
+                {effectiveRun.results.filter((r) => r.status === 'answered').length}/7 LOCKED
               </span>
             </div>
 
@@ -467,10 +503,10 @@ export function SummaryScreen({
           transition={{ delay: 0.2, duration: 0.35 }}
           className="flex flex-col gap-5 lg:col-span-5"
         >
-          {/* WhatsApp Spoiler-Free Share Card */}
-          <section className="rounded-xl border border-[#32323D] bg-[#18181D]/95 p-5 shadow-[inset_0_1px_0_rgba(243,239,230,0.05)]">
+          {/* WhatsApp Spoiler-Free Share Card (desktop primary; mobile already has instant share above) */}
+          <section className="hidden rounded-xl border border-[#32323D] bg-[#18181D]/95 p-5 shadow-[inset_0_1px_0_rgba(243,239,230,0.05)] lg:block">
             <h2 className="text-xs font-mono-tabular tracking-wider text-[#96938B]">
-              SHARE SPOILER-FREE RESULT
+              SHARE RESULT
             </h2>
             <pre className="mt-3 overflow-x-auto rounded-xl border border-[#282830] bg-[#0E0E11] p-3.5 font-mono-tabular text-xs leading-relaxed text-[#F3EFE6]">
               {shareText}
@@ -485,7 +521,7 @@ export function SummaryScreen({
                 className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-[#E2A83B] px-4 py-2.5 text-sm font-semibold text-[#0E0E11] transition-colors duration-150 hover:bg-[#ebb54f] whitespace-nowrap"
               >
                 {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                <span>{copied ? 'Copied Text' : 'Copy Result'}</span>
+                <span>{copied ? 'Copied' : 'Copy Result'}</span>
               </motion.button>
 
               <motion.a
@@ -510,7 +546,7 @@ export function SummaryScreen({
                 className="mt-2.5 inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl border border-[#282830] bg-[#121217] px-4 py-2 text-xs font-medium text-[#F3EFE6] transition-colors hover:border-[#E2A83B]/40 hover:text-[#E2A83B]"
               >
                 {copiedLink ? <Check className="h-3.5 w-3.5 text-[#E2A83B]" /> : <Link2 className="h-3.5 w-3.5 text-[#E2A83B]" />}
-                <span>{copiedLink ? 'Party Reel Link Copied' : `Share Exact Questions (?reel=${edition.editionCode.replace(/^#/, '')})`}</span>
+                <span>{copiedLink ? 'Challenge Link Copied' : 'Copy Challenge Link'}</span>
               </motion.button>
             )}
           </section>
@@ -519,7 +555,7 @@ export function SummaryScreen({
           <section className="rounded-xl border border-[#32323D] bg-[#18181D]/95 p-5 shadow-[inset_0_1px_0_rgba(243,239,230,0.05)]">
             <div className="flex flex-col gap-2">
               <h2 className="text-xs font-mono-tabular tracking-wider text-[#96938B]">
-                TICKET STUB · 1080×1350 PNG
+                TICKET STUB
               </h2>
               <label className="inline-flex min-h-[36px] w-fit cursor-pointer items-center gap-2 text-xs text-[#F3EFE6]">
                 <input
@@ -528,7 +564,7 @@ export function SummaryScreen({
                   onChange={(e) => setIncludeMoviePicks(e.target.checked)}
                   className="h-4 w-4 rounded border-[#282830] bg-[#0E0E11] accent-[#E2A83B]"
                 />
-                <span className="select-none">Include my movie picks</span>
+                <span className="select-none">Show my picks</span>
               </label>
             </div>
 
@@ -549,7 +585,7 @@ export function SummaryScreen({
               className="mt-4 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-[#E2A83B]/40 bg-[#E2A83B]/12 px-4 py-2.5 text-sm font-semibold text-[#E2A83B] transition-colors hover:bg-[#E2A83B]/20"
             >
               <Download className="h-4 w-4" />
-              <span>Download Ticket Stub PNG</span>
+              <span>Download Ticket</span>
             </motion.button>
           </section>
         </motion.aside>

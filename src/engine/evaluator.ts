@@ -89,7 +89,7 @@ export function evaluateGuess(
   if (!trimmed) {
     return {
       valid: false,
-      reason: 'Type an answer before the reel runs out!',
+      reason: 'Type an answer.',
       isTrap: false,
     };
   }
@@ -118,10 +118,30 @@ export function evaluateGuess(
     const cleaned = normalizeBasic(trimmed);
     const words = cleaned.split(' ').filter(Boolean);
 
+    if (prompt.constraints.exactWords && words.length !== prompt.constraints.exactWords) {
+      const n = prompt.constraints.exactWords;
+      return {
+        valid: false,
+        reason: n === 1 ? 'One-word title only.' : `Needs exactly ${n} words.`,
+        isTrap: true,
+      };
+    }
+
+    if (prompt.constraints.minWords && words.length < prompt.constraints.minWords) {
+      return {
+        valid: false,
+        reason: `Needs at least ${prompt.constraints.minWords} words.`,
+        isTrap: true,
+      };
+    }
+
     if (prompt.constraints.maxWords && words.length > prompt.constraints.maxWords) {
       return {
         valid: false,
-        reason: `"${trimmed}" is ${words.length} words — one-word title only!`,
+        reason:
+          prompt.constraints.maxWords === 1
+            ? 'One-word title only.'
+            : `Max ${prompt.constraints.maxWords} words.`,
         isTrap: true,
       };
     }
@@ -133,7 +153,7 @@ export function evaluateGuess(
     ) {
       return {
         valid: false,
-        reason: `Title must start with "${prompt.constraints.startsWith.toUpperCase()}" — keep guessing!`,
+        reason: `Must start with "${prompt.constraints.startsWith.toUpperCase()}".`,
         isTrap: true,
       };
     }
@@ -151,7 +171,7 @@ export function evaluateGuess(
   if (dubbedMatch) {
     return {
       valid: false,
-      reason: `${dubbedMatch.title} is ${dubbedMatch.lang} dubbed — Original Telugu only!`,
+      reason: `${dubbedMatch.title} — not original Telugu.`,
       isTrap: true,
     };
   }

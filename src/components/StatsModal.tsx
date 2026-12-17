@@ -46,7 +46,7 @@ export function StatsModal({ open, stats, onClose }: StatsModalProps) {
       >
         <div className="flex items-center justify-between border-b border-[#282830] px-6 py-4">
           <h2 id="stats-modal-title" className="font-display text-2xl text-[#F3EFE6]">
-            Your Ledger
+            Your Record
           </h2>
           <button
             type="button"
@@ -77,20 +77,20 @@ export function StatsModal({ open, stats, onClose }: StatsModalProps) {
               <div className="font-mono-tabular text-2xl font-bold text-[#F3EFE6]">
                 {stats.bestScore.toLocaleString('en-IN')}
               </div>
-              <div className="mt-1 text-[11px] text-[#96938B]">Best (ft)</div>
+              <div className="mt-1 text-[11px] text-[#96938B]">Best ft</div>
             </div>
             <div>
               <div className="font-mono-tabular text-2xl font-bold text-[#F3EFE6]">
                 {avgScore.toLocaleString('en-IN')}
               </div>
-              <div className="mt-1 text-[11px] text-[#96938B]">Avg (ft)</div>
+              <div className="mt-1 text-[11px] text-[#96938B]">Avg ft</div>
             </div>
           </div>
 
           {/* Tier distribution bars */}
           <div className="border-t border-[#282830] pt-4">
             <h3 className="text-xs font-mono-tabular tracking-wider text-[#96938B]">
-              REEL TIER DISTRIBUTION
+              REEL TIERS
             </h3>
             <div className="mt-3.5 space-y-2.5">
               {ORDERED_TIERS.map((id) => {
@@ -98,7 +98,7 @@ export function StatsModal({ open, stats, onClose }: StatsModalProps) {
                 const count = stats.tierCounts[id] ?? 0;
                 const widthPct = stats.gamesPlayed === 0 ? 0 : Math.max(count > 0 ? 8 : 0, (count / maxTierCount) * 100);
                 return (
-                  <div key={id} className="grid grid-cols-[106px_1fr_32px] items-center gap-3">
+                  <div key={id} className="grid grid-cols-[128px_1fr_32px] items-center gap-3">
                     <span className="flex items-center gap-2 text-xs text-[#F3EFE6] whitespace-nowrap">
                       <span
                         className="h-2 w-2 rounded-xs shrink-0"

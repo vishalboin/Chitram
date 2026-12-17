@@ -14,6 +14,12 @@ import {
 import { getMasterCatalogStats } from './catalogEngine';
 import { draftDynamicEdition, getDynamicCatalogPoolStats } from './dynamicCatalog';
 import {
+  buildRoundFromQuestion,
+  getPartyReadyQuestions,
+  getQuestionBank,
+  getQuestionBankStats,
+} from './questionBank';
+import {
   getActiveDailyEdition,
   getDailyEditionByNumber,
   getIstEditionNumber,
@@ -90,14 +96,14 @@ test('Trap detection catches dubbed films, wrong year, wrong word count, and mov
   assert.equal(dubbed1.valid, false);
   if (!dubbed1.valid) {
     assert.equal(dubbed1.isTrap, true);
-    assert.match(dubbed1.reason, /dubbed/i);
+    assert.match(dubbed1.reason, /not original Telugu/i);
   }
 
   const dubbed2 = evaluateGuess('KGF', r1, GLOBAL_DUBBED_TRAPS);
   assert.equal(dubbed2.valid, false);
   if (!dubbed2.valid) {
     assert.equal(dubbed2.isTrap, true);
-    assert.match(dubbed2.reason, /Kannada dubbed/i);
+    assert.match(dubbed2.reason, /not original Telugu/i);
   }
 
   const twoWords = evaluateGuess('Sarileru Neekevvaru', r3, GLOBAL_DUBBED_TRAPS);
@@ -124,7 +130,7 @@ test('Trap detection catches dubbed films, wrong year, wrong word count, and mov
   assert.equal(pushpa2.valid, false);
   if (!pushpa2.valid) {
     assert.equal(pushpa2.isTrap, true);
-    assert.match(pushpa2.reason, /Dec 2024/i);
+    assert.match(pushpa2.reason, /2024.*2025 releases only/i);
   }
 
   const hindiRemake = evaluateGuess('Vakeel Saab', r7, GLOBAL_DUBBED_TRAPS);
@@ -355,18 +361,13 @@ test('Master Telugu Cinema Catalog packs 8,700+ Telugu films, 5,200+ dubbed film
   const aapad = evaluateGuess('Aapadbandhavudu', d2Mega, GLOBAL_DUBBED_TRAPS);
   assert.equal(aapad.valid, true);
 
-  // Unlisted dubbed films from 5,251-film catalog trigger language-specific feedback
-  for (const [title, expectedLang] of [
-    ['Mersal', /Tamil dubbed/i],
-    ['Theri', /Tamil dubbed/i],
-    ['Kumbalangi Nights', /Malayalam dubbed/i],
-    ['Jawan', /Hindi dubbed/i],
-  ] as const) {
+  // Unlisted dubbed films from 5,251-film catalog trigger concise non-Telugu feedback
+  for (const title of ['Mersal', 'Theri', 'Kumbalangi Nights', 'Jawan']) {
     const res = evaluateGuess(title, d2Balayya, GLOBAL_DUBBED_TRAPS);
     assert.equal(res.valid, false, `Expected ${title} to be flagged as dubbed`);
     if (!res.valid) {
       assert.equal(res.isTrap, true);
-      assert.match(res.reason, expectedLang);
+      assert.match(res.reason, /not original Telugu/i);
     }
   }
 
@@ -382,7 +383,7 @@ test('Master Telugu Cinema Catalog packs 8,700+ Telugu films, 5,200+ dubbed film
   assert.equal(okkaduIn2024.valid, false);
   if (!okkaduIn2024.valid) {
     assert.equal(okkaduIn2024.isTrap, true);
-    assert.match(okkaduIn2024.reason, /2003.*2024 Telugu releases only/i);
+    assert.match(okkaduIn2024.reason, /2003.*2024 releases only/i);
   }
 });
 
@@ -461,7 +462,7 @@ test('Day 3 edition validates all 7 rounds, Prema/Love title theme, 2000s era, h
   assert.equal(wrongDirector.valid, false);
   if (!wrongDirector.valid) {
     assert.equal(wrongDirector.isTrap, true);
-    assert.match(wrongDirector.reason, /Puri Jagannadh.*K\. Raghavendra Rao/);
+    assert.match(wrongDirector.reason, /directed by Puri Jagannadh/i);
   }
 });
 
@@ -559,4 +560,41 @@ test('IST daily edition scheduler maps Dec 15-17 IST to #001-#003 and auto-draft
     assert.equal(prompts5.has(p), false, `Edition #006 repeated prompt from #005: ${p}`);
   }
 });
+
+test('Unified Puffer-Party Question Bank packs 240+ pure movie-title prompts with zero examples, composers, vintage actors, or 1-word letter limits', () => {
+  const bank = getQuestionBank();
+  const stats = getQuestionBankStats();
+  const partyReady = getPartyReadyQuestions(25);
+
+  assert.ok(stats.totalQuestions >= 240, `Expected >= 240 prompts, got ${stats.totalQuestions}`);
+  assert.ok(partyReady.length >= 200, `Expected >= 200 party-ready prompts (>=25 answers), got ${partyReady.length}`);
+
+  const bannedVintage = ['Savitri', 'Sobhan Babu', 'Shobhan Babu', 'N. T. Rama Rao', 'Akkineni Nageswara Rao', 'Krishna'];
+
+  for (const entry of bank) {
+    // Zero examples in prompts or placeholders
+    assert.equal(/e\.g\.|for example/i.test(entry.prompt), false, `Prompt leaked example: ${entry.prompt}`);
+    assert.equal(/e\.g\.|for example/i.test(entry.placeholder), false, `Placeholder leaked example: ${entry.placeholder}`);
+    // Zero music directors, production studios, or single-year traps
+    assert.equal(entry.query.composer, undefined, `Should not include music director: ${entry.key}`);
+    assert.equal(entry.query.studio, undefined, `Should not include studio: ${entry.key}`);
+    assert.equal(entry.query.year, undefined, `Should not include fragile single year: ${entry.key}`);
+    // Starting-letter rounds must NOT restrict to 1-word titles
+    if (entry.subType === 'starting-letter') {
+      assert.equal(entry.constraints?.maxWords, undefined, `Starting letter should not limit maxWords: ${entry.key}`);
+    }
+    // No vintage actors as prompts
+    if (entry.query.actor) {
+      assert.equal(bannedVintage.includes(entry.query.actor), false, `Vintage actor should not be prompted: ${entry.query.actor}`);
+    }
+    // Every prompt builds cleanly and validates its own mostObviousPick
+    const round = buildRoundFromQuestion(entry, entry.reelSlot);
+    assert.ok(round !== null, `Question failed to build (below minAnswers): ${entry.key}`);
+    if (round) {
+      const check = evaluateGuess(round.mostObviousPick, round, GLOBAL_DUBBED_TRAPS);
+      assert.equal(check.valid, true, `Top pick "${round.mostObviousPick}" failed for ${entry.key}`);
+    }
+  }
+});
+
 

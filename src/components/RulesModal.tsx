@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { X } from 'lucide-react';
-import { TIERS } from '../engine/scoring';
+import { CREW_RANK_MILESTONES, TIERS } from '../engine/scoring';
 import { TierId } from '../types/game';
 
 interface RulesModalProps {
@@ -57,7 +57,7 @@ export function RulesModal({ open, onClose }: RulesModalProps) {
               <div>
                 <div className="font-medium text-[#F3EFE6]">7 reels · 25 seconds each</div>
                 <div className="text-xs text-[#96938B]">
-                  Wrong guesses don’t end the round — keep typing until an answer locks in.
+                  Unlimited tries until a valid answer locks in.
                 </div>
               </div>
             </li>
@@ -66,9 +66,9 @@ export function RulesModal({ open, onClose }: RulesModalProps) {
                 02
               </span>
               <div>
-                <div className="font-medium text-[#F3EFE6]">Rarer cuts unspool longer footage</div>
+                <div className="font-medium text-[#F3EFE6]">Rarer pick, longer footage</div>
                 <div className="text-xs text-[#96938B]">
-                  One real 35mm reel is 1,000 ft. Obvious hits earn short clips; rare Banisa cuts unspool up to 1,000 ft.
+                  Up to 1,000 ft per reel. Climb from Spot Boy to Director.
                 </div>
               </div>
             </li>
@@ -77,9 +77,9 @@ export function RulesModal({ open, onClose }: RulesModalProps) {
                 03
               </span>
               <div>
-                <div className="font-medium text-[#F3EFE6]">Phonetic spelling & shortcuts</div>
+                <div className="font-medium text-[#F3EFE6]">Loose spelling works</div>
                 <div className="text-xs text-[#96938B]">
-                  Flexible Telugu transliteration and acronyms like AVPL or SVSC work.
+                  Phonetic Telugu titles and acronyms like AVPL or SVSC count.
                 </div>
               </div>
             </li>
@@ -87,7 +87,7 @@ export function RulesModal({ open, onClose }: RulesModalProps) {
 
           <div className="border-t border-[#282830] pt-4">
             <h3 className="text-[11px] font-mono-tabular tracking-widest text-[#96938B]">
-              FOOTAGE TIERS · PER REEL
+              PER-REEL TIERS
             </h3>
             <ul className="mt-3 space-y-2">
               {ORDERED_TIERS.map((id) => {
@@ -110,6 +110,39 @@ export function RulesModal({ open, onClose }: RulesModalProps) {
                   </li>
                 );
               })}
+            </ul>
+          </div>
+
+          <div className="border-t border-[#282830] pt-4">
+            <h3 className="text-[11px] font-mono-tabular tracking-widest text-[#96938B]">
+              CREW RANKS · 7,000 FT CLIMB
+            </h3>
+            <ul className="mt-3 space-y-1.5">
+              {[...CREW_RANK_MILESTONES].reverse().map((rank) => (
+                <li key={rank.score} className="flex items-center justify-between gap-3 text-xs">
+                  <div className="flex items-center gap-2.5">
+                    <span
+                      className="h-2 w-2 rounded-full shrink-0"
+                      style={{ backgroundColor: rank.color }}
+                    />
+                    <span className="font-medium text-[#F3EFE6]">{rank.title}</span>
+                  </div>
+                  <span className="font-mono-tabular text-[#96938B]">
+                    {rank.score === 0
+                      ? '1+ ft'
+                      : rank.score === 7000
+                      ? '7,000 ft'
+                      : `${rank.score.toLocaleString('en-IN')}+ ft`}
+                  </span>
+                </li>
+              ))}
+              <li className="flex items-center justify-between gap-3 text-xs">
+                <div className="flex items-center gap-2.5">
+                  <span className="h-2 w-2 rounded-full shrink-0 bg-[#C84B4B]" />
+                  <span className="font-medium text-[#F3EFE6]">Pack Up</span>
+                </div>
+                <span className="font-mono-tabular text-[#96938B]">0 ft</span>
+              </li>
             </ul>
           </div>
         </div>

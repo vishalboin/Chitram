@@ -6,7 +6,7 @@ interface FilmLeaderCountdownProps {
   onComplete: () => void;
 }
 
-const BEAT_MS = 560;
+const BEAT_MS = 290;
 
 /**
  * Authentic 35mm SMPTE Universal Film Leader (3 · 2 · 1) reel cue

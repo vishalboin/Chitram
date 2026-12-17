@@ -40,91 +40,91 @@ export const ARCHIVAL_TFI_QUOTES: { quote: string; film: string; year: number }[
 export const GLOBAL_DUBBED_TRAPS: TrapEntry[] = [
   {
     terms: ['aparichitudu', 'anniyan'],
-    message: 'Aparichitudu is Tamil dubbed (Anniyan) — Original Telugu only!',
+    message: 'Aparichitudu — not original Telugu.',
   },
   {
     terms: ['kgf', 'kgf 1', 'kgf 2', 'kgf chapter 1', 'kgf chapter 2'],
-    message: 'KGF is Kannada dubbed — Original Telugu only!',
+    message: 'KGF — not original Telugu.',
   },
   {
     terms: ['kantara', 'kantara chapter 1'],
-    message: 'Kantara is Kannada dubbed — Original Telugu only!',
+    message: 'Kantara — not original Telugu.',
   },
   {
     terms: ['vikram', 'vikram hitlist'],
-    message: 'Vikram is Tamil dubbed — Original Telugu only!',
+    message: 'Vikram — not original Telugu.',
   },
   {
     terms: ['jailer'],
-    message: 'Jailer is Tamil dubbed — Original Telugu only!',
+    message: 'Jailer — not original Telugu.',
   },
   {
     terms: ['leo'],
-    message: 'Leo is Tamil dubbed — Original Telugu only!',
+    message: 'Leo — not original Telugu.',
   },
   {
     terms: ['robot', 'robo', 'enthiran', '2.0'],
-    message: 'Robo / Enthiran is Tamil dubbed — Original Telugu only!',
+    message: 'Robo — not original Telugu.',
   },
   {
     terms: ['sivaji', 'sivaji the boss', 'shivaji'],
-    message: 'Sivaji: The Boss is Tamil dubbed — Original Telugu only!',
+    message: 'Sivaji — not original Telugu.',
   },
   {
     terms: ['ponniyin selvan', 'ps1', 'ps2', 'ps 1', 'ps 2'],
-    message: 'Ponniyin Selvan is Tamil dubbed — Original Telugu only!',
+    message: 'Ponniyin Selvan — not original Telugu.',
   },
   {
     terms: ['premalu'],
-    message: 'Premalu is Malayalam dubbed — Original Telugu only!',
+    message: 'Premalu — not original Telugu.',
   },
   {
     terms: ['manjummel boys'],
-    message: 'Manjummel Boys is Malayalam dubbed — Original Telugu only!',
+    message: 'Manjummel Boys — not original Telugu.',
   },
   {
     terms: ['aavesham'],
-    message: 'Aavesham is Malayalam dubbed — Original Telugu only!',
+    message: 'Aavesham — not original Telugu.',
   },
   {
     terms: ['amaran'],
-    message: 'Amaran is Tamil dubbed — Original Telugu only!',
+    message: 'Amaran — not original Telugu.',
   },
   {
     terms: ['maharaja'],
-    message: 'Maharaja is Tamil dubbed — Original Telugu only!',
+    message: 'Maharaja — not original Telugu.',
   },
   {
     terms: ['ghajini'],
-    message: 'Ghajini is Tamil dubbed — Original Telugu only!',
+    message: 'Ghajini — not original Telugu.',
   },
   {
-    terms: ['7th sense', '7th sense', '7aum arivu', '7g brindavan colony'],
-    message: 'That is Tamil dubbed — Original Telugu only!',
+    terms: ['7th sense', '7aum arivu', '7g brindavan colony'],
+    message: 'Not original Telugu.',
   },
   {
     terms: ['kaithi', 'khaidi 2019'],
-    message: 'Kaithi is Tamil dubbed — Original Telugu only!',
+    message: 'Kaithi — not original Telugu.',
   },
   {
     terms: ['bichagadu', 'pichaikkaran'],
-    message: 'Bichagadu is Tamil dubbed — Original Telugu only!',
+    message: 'Bichagadu — not original Telugu.',
   },
   {
     terms: ['singam', 'yamudu'],
-    message: 'Singam / Yamudu is Tamil dubbed — Original Telugu only!',
+    message: 'Singam / Yamudu — not original Telugu.',
   },
   {
     terms: ['snehithudu', 'nanban'],
-    message: 'Snehithudu is Tamil dubbed — Original Telugu only!',
+    message: 'Snehithudu — not original Telugu.',
   },
   {
     terms: ['roja', 'bombay', 'dalapathi', 'nayakudu'],
-    message: 'Mani Ratnam classic, but Tamil dubbed — Original Telugu only!',
+    message: 'Not original Telugu.',
   },
   {
     terms: ['coolie', 'coolie 2025'],
-    message: 'Coolie (Rajinikanth) is Tamil dubbed — Original Telugu only!',
+    message: 'Coolie (Rajinikanth) — not original Telugu.',
   },
 ];
 
@@ -146,19 +146,19 @@ export const DAY_1_EDITION: DailyEdition = hydrateEditionWithCatalog({
       mostObviousPick: 'F2: Fun and Frustration',
       maxTier: 'banisa',
       catalogQuery: { actor: 'Venkatesh' },
-      genericMissHint: 'Not recognized as a Venkatesh starrer — check spelling or try another Venky film!',
+      genericMissHint: 'Not in Venkatesh’s Telugu filmography.',
       traps: [
         {
           terms: ['rrr', 'baahubali', 'pushpa', 'pokiri', 'athadu', 'magadheera', 'salaar', 'devara', 'kalki'],
-          message: 'Huge Telugu hit, but Victory Venkatesh isn’t in that one!',
+          message: 'Venkatesh isn’t in that film.',
         },
         {
           terms: ['venky'],
-          message: 'Plot twist: "Venky" (2004) stars Ravi Teja, not Venkatesh!',
+          message: 'Venky (2004) stars Ravi Teja, not Venkatesh.',
         },
         {
           terms: ['kisi ka bhai kisi ki jaan', 'anari', 'taqdeerwala'],
-          message: 'That’s a Hindi Venkatesh film — Original Telugu only!',
+          message: 'Hindi film — not original Telugu.',
         },
       ],
       answers: [
@@ -250,27 +250,27 @@ export const DAY_1_EDITION: DailyEdition = hydrateEditionWithCatalog({
       mostObviousPick: 'RRR',
       maxTier: 'banisa',
       catalogQuery: { composer: 'M. M. Keeravani' },
-      genericMissHint: 'Not a Keeravani soundtrack — think Rajamouli, Raghavendra Rao, or 90s classics!',
+      genericMissHint: 'Not an M. M. Keeravani Telugu soundtrack.',
       traps: [
         {
           terms: ['pushpa', 'pushpa 1', 'pushpa 2', 'rangasthalam', 'arya', 'bommarillu', 'gabbar singh', 'srimanthudu'],
-          message: 'That’s Devi Sri Prasad (DSP) — M. M. Keeravani only!',
+          message: 'Music by Devi Sri Prasad, not M. M. Keeravani.',
         },
         {
           terms: ['ala vaikunthapurramuloo', 'avpl', 'akhanda', 'guntur kaaram', 'bheemla nayak', 'dookudu', 'race gurram'],
-          message: 'That’s Thaman S — M. M. Keeravani only!',
+          message: 'Music by Thaman S, not M. M. Keeravani.',
         },
         {
           terms: ['athadu', 'pokiri', 'khaleja', 'okkadu', 'indra', 'murari', 'kushi', 'tagore'],
-          message: 'That’s Mani Sharma — M. M. Keeravani only!',
+          message: 'Music by Mani Sharma, not M. M. Keeravani.',
         },
         {
           terms: ['arjun reddy', 'kalki', 'kalki 2898 ad', 'devara', 'salaar', 'hanuman', 'sita ramam'],
-          message: 'Different composer! Think M. M. Keeravani’s filmography.',
+          message: 'Not scored by M. M. Keeravani.',
         },
         {
           terms: ['jism', 'sur', 'zakhm', 'paheli', 'special 26'],
-          message: 'Composed by M. M. Kreem in Hindi — Original Telugu film only!',
+          message: 'Hindi soundtrack — not original Telugu.',
         },
       ],
       answers: [
@@ -354,31 +354,31 @@ export const DAY_1_EDITION: DailyEdition = hydrateEditionWithCatalog({
       maxTier: 'banisa',
       constraints: { startsWith: 's', maxWords: 1 },
       catalogQuery: { constraints: { startsWith: 's', maxWords: 1 } },
-      genericMissHint: 'Not in our one-word "S" Telugu film archive — try another single-word title!',
+      genericMissHint: 'Not a recognized one-word "S" Telugu film.',
       traps: [
         {
           terms: ['sarileru neekevvaru', 'sarileru nikevvaru'],
-          message: 'Sarileru Neekevvaru is 2 words — one-word title only!',
+          message: 'Sarileru Neekevvaru is 2 words — one-word title only.',
         },
         {
           terms: ['sankranthiki vasthunam', 'sankranthiki vasthunnam'],
-          message: 'Sankranthiki Vasthunam is 2 words — one-word title only!',
+          message: 'Sankranthiki Vasthunam is 2 words — one-word title only.',
         },
         {
           terms: ['sita ramam', 'seetha ramam'],
-          message: 'Sita Ramam is 2 words — one-word title only!',
+          message: 'Sita Ramam is 2 words — one-word title only.',
         },
         {
           terms: ['student no 1', 'student no. 1', 'student number 1'],
-          message: 'Student No. 1 is 3 words — one-word title only!',
+          message: 'Student No. 1 is 3 words — one-word title only.',
         },
         {
           terms: ['seethamma vakitlo sirimalle chettu', 'svsc'],
-          message: 'That’s 4 words (and acronyms don’t count here) — one-word title only!',
+          message: 'Acronyms don’t count — one-word title only.',
         },
         {
           terms: ['sri ramadasu', 'sarkaru vaari paata', 'shyam singha roy', 'soggade chinni nayana', 'swarna kamalam', 'saripodhaa sanivaaram'],
-          message: 'Multi-word title! Needs to be strictly ONE word starting with "S".',
+          message: 'One-word title starting with "S" only.',
         },
       ],
       answers: [
@@ -469,23 +469,23 @@ export const DAY_1_EDITION: DailyEdition = hydrateEditionWithCatalog({
       mostObviousPick: 'Ala Vaikunthapurramuloo',
       maxTier: 'banisa',
       catalogQuery: { studio: 'Geetha Arts' },
-      genericMissHint: 'Not a Geetha Arts / GA2 Pictures production — think Allu Aravind’s banner!',
+      genericMissHint: 'Not a Geetha Arts / GA2 Pictures film.',
       traps: [
         {
           terms: ['pushpa', 'pushpa 1', 'pushpa 2', 'rangasthalam', 'srimanthudu'],
-          message: 'That’s Mythri Movie Makers — Geetha Arts / GA2 Pictures only!',
+          message: 'Produced by Mythri Movie Makers, not Geetha Arts.',
         },
         {
           terms: ['rrr', 'baahubali', 'baahubali 2', 'eega'],
-          message: 'DVV / Arka Media! Magadheera was Geetha Arts, not that one.',
+          message: 'Not a Geetha Arts production.',
         },
         {
           terms: ['julayi', 'attarintiki daredi', 'race gurram', 'arya', 'arya 2', 'dj'],
-          message: 'Close orbit, different banner — Geetha Arts / GA2 Pictures only!',
+          message: 'Different banner — Geetha Arts / GA2 Pictures only.',
         },
         {
           terms: ['ghajini hindi', 'jersey hindi', 'shehzada'],
-          message: 'Geetha Arts co-produced that in Hindi — Original Telugu film only!',
+          message: 'Hindi production — not original Telugu.',
         },
       ],
       answers: [
@@ -557,19 +557,19 @@ export const DAY_1_EDITION: DailyEdition = hydrateEditionWithCatalog({
       placeholder: 'Type a character name…',
       mostObviousPick: 'Kill Bill Pandey',
       maxTier: 'banisa',
-      genericMissHint: 'Not in our Brahmi character hall of fame — remember, type the character name, not the movie!',
+      genericMissHint: 'Not a recognized Brahmanandam character.',
       traps: [
         {
           terms: ['race gurram', 'adhurs', 'venky', 'manmadhudu', 'ready', 'dookudu', 'baadshah', 'king', 'jalsa', 'money', 'aha naa pellanta', 'dhee', 'kick', 'sontham', 'loukyam'],
-          message: 'That’s the movie — name the character he played!',
+          message: 'Name the character he played, not the movie.',
         },
         {
           terms: ['brahmanandam', 'brahmi'],
-          message: 'He’s the legend himself — give us one of his character names!',
+          message: 'Name one of his characters, not the actor.',
         },
         {
           terms: ['chary', 'srirangam seshadri chary'],
-          message: 'Chary in Adhurs is Jr. NTR — name Brahmi’s character instead!',
+          message: 'Chary in Adhurs is Jr. NTR, not Brahmanandam.',
         },
       ],
       answers: [
@@ -639,23 +639,23 @@ export const DAY_1_EDITION: DailyEdition = hydrateEditionWithCatalog({
       mostObviousPick: 'Sankranthiki Vasthunam',
       maxTier: 'banisa',
       catalogQuery: { year: 2025 },
-      genericMissHint: 'Not on the 2025 Telugu theatrical/streaming release slate — try another 2025 film!',
+      genericMissHint: 'Not a 2025 Telugu release.',
       traps: [
         {
           terms: ['pushpa 2', 'pushpa 2 the rule', 'pushpa the rule'],
-          message: 'Pushpa 2 released in Dec 2024 — 2025 Telugu films only!',
+          message: 'Pushpa 2 (2024) — 2025 releases only.',
         },
         {
           terms: ['kalki', 'kalki 2898 ad', 'devara', 'devara part 1', 'guntur kaaram', 'hanuman', 'hanu man', 'tillu square', 'lucky baskhar', 'saripodhaa sanivaaram', 'ka', 'aay', 'mathu vadalara 2', 'committee kurrollu'],
-          message: 'That’s a 2024 release — 2025 Telugu films only!',
+          message: '2024 release — 2025 Telugu films only.',
         },
         {
           terms: ['salaar', 'rrr', 'hi nanna', 'dasara', 'baby', 'virupaksha'],
-          message: 'That released before 2025 — strictly 2025 Telugu films!',
+          message: 'Released before 2025 — 2025 releases only.',
         },
         {
           terms: ['the raja saab', 'raja saab', 'peddi', 'fauzi', 'spirit', 'paradise'],
-          message: 'That’s a 2026+ release — strictly 2025 Telugu films!',
+          message: '2026+ release — 2025 releases only.',
         },
       ],
       answers: [
@@ -726,19 +726,19 @@ export const DAY_1_EDITION: DailyEdition = hydrateEditionWithCatalog({
       mostObviousPick: 'Drushyam',
       maxTier: 'banisa',
       catalogQuery: { remakeOfLangs: ['Tamil', 'Malayalam'] },
-      genericMissHint: 'Not a verified Tamil/Malayalam remake — try another Telugu adaptation!',
+      genericMissHint: 'Not a Telugu remake of a Tamil or Malayalam film.',
       traps: [
         {
           terms: ['pokiri', 'athadu', 'magadheera', 'rrr', 'pushpa', 'arjun reddy', 'bommarillu', 'okkadu', 'nuvvostanante nenoddantana', 'aadavari matalaku arthale verule', 'amav'],
-          message: 'Plot twist: that’s an ORIGINAL Telugu film (remade into other languages, not the other way around)!',
+          message: 'Original Telugu film, not a remake.',
         },
         {
           terms: ['gabbar singh', 'shankar dada mbbs', 'shankar dada zindabad', 'vakeel saab', 'gopala gopala', 'maestro', 'teen maar', 'thammudu', 'tammudu', 'oh baby', 'evaru', 'oopiri'],
-          message: 'Remake, yes — but of a Hindi / Korean / French / Spanish film! Tamil or Malayalam remake only.',
+          message: 'Not a Tamil or Malayalam remake.',
         },
         {
           terms: ['yogi', 'nagavalli', 'u turn'],
-          message: 'That’s a Kannada remake — Tamil or Malayalam remake only!',
+          message: 'Kannada remake — Tamil or Malayalam only.',
         },
       ],
       answers: [

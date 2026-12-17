@@ -19,19 +19,19 @@ export const DAY_3_EDITION: DailyEdition = hydrateEditionWithCatalog({
       mostObviousPick: 'Manam',
       maxTier: 'banisa',
       catalogQuery: { actor: 'Nagarjuna' },
-      genericMissHint: 'Not recognized as a Nagarjuna film — check spelling or try another title!',
+      genericMissHint: 'Not in Nagarjuna’s Telugu filmography.',
       traps: [
         {
           terms: ['pokiri', 'magadheera', 'rrr', 'baahubali', 'indra', 'athadu', 'pushpa', 'arjun reddy'],
-          message: 'Blockbuster Telugu film, but Nagarjuna isn’t the lead in that one!',
+          message: 'Nagarjuna isn’t in that film.',
         },
         {
           terms: ['nag', 'yuva samrat', 'akkineni nagarjuna', 'nagarjuna'],
-          message: 'Name the movie title, not Nagarjuna himself!',
+          message: 'Name a Nagarjuna film, not the actor.',
         },
         {
           terms: ['ye maaya chesave', 'premam', 'love story', 'majili', 'thandel'],
-          message: 'That stars Naga Chaitanya, not Nagarjuna!',
+          message: 'Stars Naga Chaitanya, not Nagarjuna.',
         },
       ],
       answers: [
@@ -102,19 +102,19 @@ export const DAY_3_EDITION: DailyEdition = hydrateEditionWithCatalog({
       mostObviousPick: 'Pokiri',
       maxTier: 'banisa',
       catalogQuery: { composer: 'Mani Sharma' },
-      genericMissHint: 'Not a Mani Sharma Telugu soundtrack — try another Melody Brahma album!',
+      genericMissHint: 'Not a Mani Sharma Telugu soundtrack.',
       traps: [
         {
           terms: ['pushpa', 'rangasthalam', 'arya', 'bommarillu', 'jalsa', 'attarintiki daredi', 'gabbar singh'],
-          message: 'That soundtrack is Devi Sri Prasad, not Mani Sharma!',
+          message: 'Music by Devi Sri Prasad, not Mani Sharma.',
         },
         {
           terms: ['ala vaikunthapurramuloo', 'avpl', 'dookudu', 'race gurram', 'akhanda', 'guntur kaaram'],
-          message: 'That’s Thaman S, not Mani Sharma!',
+          message: 'Music by Thaman S, not Mani Sharma.',
         },
         {
           terms: ['rrr', 'baahubali', 'magadheera', 'eega', 'chatrapathi', 'vikramarkudu'],
-          message: 'That soundtrack is M. M. Keeravani, not Mani Sharma!',
+          message: 'Music by M. M. Keeravani, not Mani Sharma.',
         },
       ],
       answers: [
@@ -184,15 +184,15 @@ export const DAY_3_EDITION: DailyEdition = hydrateEditionWithCatalog({
       maxTier: 'banisa',
       constraints: { startsWith: 'm', maxWords: 1 },
       catalogQuery: { constraints: { startsWith: 'm', maxWords: 1 } },
-      genericMissHint: 'Not a recognized one-word Telugu movie starting with "M" — try another!',
+      genericMissHint: 'Not a recognized one-word "M" Telugu film.',
       traps: [
         {
           terms: ['manasantha nuvve', 'mathu vadalara', 'miss shetty mr polishetty', 'malli raava', 'manmadha banam'],
-          message: 'Starts with M, but that title has more than one word!',
+          message: 'One-word title only.',
         },
         {
           terms: ['pokiri', 'srimanthudu', 'pushpa', 'rangasthalam', 'athadu', 'akhanda'],
-          message: 'Title must start with "M" — keep guessing!',
+          message: 'Must start with "M".',
         },
       ],
       answers: [
@@ -251,15 +251,15 @@ export const DAY_3_EDITION: DailyEdition = hydrateEditionWithCatalog({
       mostObviousPick: 'Tholi Prema',
       maxTier: 'banisa',
       catalogQuery: { titleIncludesAny: ['prema', 'love'] },
-      genericMissHint: 'Title must contain the word "Prema" or "Love" — try another romance hit!',
+      genericMissHint: 'Must include "Prema" or "Love" in the title.',
       traps: [
         {
           terms: ['bommarillu', 'kushi', 'arya', 'nuvvu naaku nachav', 'ye maaya chesave', 'geetha govindam', 'fidaa'],
-          message: 'Classic Telugu love story, but the word "Prema" or "Love" isn’t in the title!',
+          message: 'Needs "Prema" or "Love" in the title.',
         },
         {
           terms: ['premalu', 'love today'],
-          message: 'That is Malayalam / Tamil dubbed — Original Telugu films only!',
+          message: 'Not original Telugu.',
         },
       ],
       answers: [
@@ -307,7 +307,7 @@ export const DAY_3_EDITION: DailyEdition = hydrateEditionWithCatalog({
       placeholder: 'Type a heroine character name…',
       mostObviousPick: 'Hasini',
       maxTier: 'banisa',
-      genericMissHint: 'Not a recognized Telugu heroine character — type the character name (not actress or film)!',
+      genericMissHint: 'Not a recognized Telugu heroine character.',
       traps: [
         {
           terms: [
@@ -316,18 +316,18 @@ export const DAY_3_EDITION: DailyEdition = hydrateEditionWithCatalog({
             'keerthy suresh', 'ramya krishnan', 'soundarya', 'sridevi', 'savitri',
             'mrunal thakur', 'pooja hegde', 'nithya menen', 'raashii khanna',
           ],
-          message: 'Name the character they played in a Telugu film, not the actress!',
+          message: 'Name the character, not the actress.',
         },
         {
           terms: [
             'bommarillu', 'ye maaya chesave', 'baahubali', 'arundhati', 'fidaa',
             'sita ramam', 'pushpa', 'rangasthalam', 'mahanati', 'khaleja', 'pokiri',
           ],
-          message: 'That’s the movie title — name the heroine character inside it!',
+          message: 'Name the heroine character, not the movie.',
         },
         {
           terms: ['neelambari', 'nilambari'],
-          message: 'Neelambari is from Narasimha (Tamil Padayappa) — Original Telugu characters only!',
+          message: 'Neelambari — not original Telugu.',
         },
       ],
       answers: [
@@ -402,15 +402,15 @@ export const DAY_3_EDITION: DailyEdition = hydrateEditionWithCatalog({
       mostObviousPick: 'Pokiri',
       maxTier: 'banisa',
       catalogQuery: { yearRange: [2000, 2009] },
-      genericMissHint: 'Not recognized as a 2000–2009 Telugu theatrical release — check the decade!',
+      genericMissHint: 'Not a 2000–2009 Telugu film.',
       traps: [
         {
           terms: ['baahubali', 'rrr', 'pushpa', 'arjun reddy', 'rangasthalam', 'ala vaikunthapurramuloo', 'attarintiki daredi'],
-          message: 'That released in the 2010s/2020s — 2000–2009 Telugu films only!',
+          message: 'Released after 2009 — 2000–2009 films only.',
         },
         {
           terms: ['tholi prema', 'shiva', 'geethanjali', 'gharana mogudu', 'samarasimha reddy'],
-          message: 'Classic, but that’s from the 1980s/1990s — 2000–2009 Telugu films only!',
+          message: 'Released before 2000 — 2000–2009 films only.',
         },
       ],
       answers: [
@@ -468,19 +468,19 @@ export const DAY_3_EDITION: DailyEdition = hydrateEditionWithCatalog({
       mostObviousPick: 'Jagadeka Veerudu Athiloka Sundari',
       maxTier: 'banisa',
       catalogQuery: { director: 'K. Raghavendra Rao' },
-      genericMissHint: 'Not recognized as a K. Raghavendra Rao film — think of Darshakendra classics!',
+      genericMissHint: 'Not directed by K. Raghavendra Rao.',
       traps: [
         {
           terms: ['baahubali', 'rrr', 'magadheera', 'eega', 'chatrapathi', 'yamadonga'],
-          message: 'That was directed by S. S. Rajamouli (KRR’s protégé!), not K. Raghavendra Rao!',
+          message: 'Directed by S. S. Rajamouli, not K. Raghavendra Rao.',
         },
         {
           terms: ['darshakendra', 'raghavendra rao', 'krr', 'k raghavendra rao'],
-          message: 'Name a movie directed by him, not K. Raghavendra Rao’s name!',
+          message: 'Name a K. Raghavendra Rao film, not the director.',
         },
         {
           terms: ['indra', 'samarasimha reddy', 'narasimha naidu', 'bobbili raja'],
-          message: 'Massive mass hit, but that’s B. Gopal — not K. Raghavendra Rao!',
+          message: 'Directed by B. Gopal, not K. Raghavendra Rao.',
         },
       ],
       answers: [
