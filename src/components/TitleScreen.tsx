@@ -25,7 +25,7 @@ export function TitleScreen({
   return (
     <main className="relative z-10 mx-auto flex w-full max-w-4xl flex-1 flex-col justify-center px-5 py-6 sm:px-8 sm:py-10">
       <div className="relative mx-auto w-full max-w-2xl text-center">
-        {/* Charming Babu Reel companion greeting player at the Matinee Foyer */}
+        {/* Charming Babu Reel companion greeting player at the Film Leader */}
         <motion.div
           initial={{ opacity: 0, x: -16 }}
           animate={{ opacity: 1, x: 0 }}
@@ -81,7 +81,7 @@ export function TitleScreen({
           transition={{ delay: 0.24, duration: 0.35 }}
           className="mx-auto mt-4 max-w-md text-balance text-[15px] leading-relaxed text-[#96938B] sm:text-base"
         >
-          Unwind all seven reels before the clock runs out. Deeper Telugu cinema cuts sink farther into the vault.
+          Unspool all seven 35mm reels before the clock runs out. Rarer Telugu cinema cuts earn up to 1,000 ft per reel.
         </motion.p>
 
         {/* Primary Action Cluster */}
@@ -101,7 +101,7 @@ export function TitleScreen({
                 className="inline-flex min-h-[48px] w-full items-center justify-center gap-2.5 rounded-xl bg-[#E2A83B] px-7 py-3 text-sm font-semibold text-[#0E0E11] shadow-[0_8px_28px_rgba(226,168,59,0.24),inset_0_1px_0_rgba(255,255,255,0.28)] transition-colors duration-150 hover:bg-[#ebb54f] sm:w-auto whitespace-nowrap shrink-0"
               >
                 <Ticket className="h-4 w-4" />
-                <span>View Today’s Ticket ({existingRun.totalScore.toLocaleString('en-IN')})</span>
+                <span>View Today’s Ticket ({existingRun.totalScore.toLocaleString('en-IN')} ft)</span>
               </motion.button>
               <motion.button
                 type="button"
@@ -171,7 +171,7 @@ export function TitleScreen({
       >
         <div className="flex items-baseline justify-between">
           <h2 className="text-[11px] font-mono-tabular tracking-widest text-[#96938B]">
-            RARITY DEPTH · PER REEL
+            REEL FOOTAGE · 1,000 FT PER REEL
           </h2>
           <span className="text-[11px] font-mono-tabular text-[#C84B4B]">
             Assam · 0 ft

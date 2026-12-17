@@ -66,9 +66,9 @@ export function RulesModal({ open, onClose }: RulesModalProps) {
                 02
               </span>
               <div>
-                <div className="font-medium text-[#F3EFE6]">Rarer picks score higher</div>
+                <div className="font-medium text-[#F3EFE6]">Rarer cuts unspool longer footage</div>
                 <div className="text-xs text-[#96938B]">
-                  Obvious hits score less; deep cuts earn up to 1,000 points.
+                  One real 35mm reel is 1,000 ft. Obvious hits earn short clips; rare Banisa cuts unspool up to 1,000 ft.
                 </div>
               </div>
             </li>
@@ -87,7 +87,7 @@ export function RulesModal({ open, onClose }: RulesModalProps) {
 
           <div className="border-t border-[#282830] pt-4">
             <h3 className="text-[11px] font-mono-tabular tracking-widest text-[#96938B]">
-              RARITY TIERS
+              FOOTAGE TIERS · PER REEL
             </h3>
             <ul className="mt-3 space-y-2">
               {ORDERED_TIERS.map((id) => {
@@ -104,8 +104,8 @@ export function RulesModal({ open, onClose }: RulesModalProps) {
                     </div>
                     <span className="font-mono-tabular text-xs text-[#96938B] shrink-0">
                       {t.minScore === 0
-                        ? '0 pts'
-                        : `${t.minScore}–${t.maxScore.toLocaleString('en-IN')} pts`}
+                        ? '0 ft'
+                        : `${t.minScore}–${t.maxScore.toLocaleString('en-IN')} ft`}
                     </span>
                   </li>
                 );

@@ -77,13 +77,13 @@ export function StatsModal({ open, stats, onClose }: StatsModalProps) {
               <div className="font-mono-tabular text-2xl font-bold text-[#F3EFE6]">
                 {stats.bestScore.toLocaleString('en-IN')}
               </div>
-              <div className="mt-1 text-[11px] text-[#96938B]">Best</div>
+              <div className="mt-1 text-[11px] text-[#96938B]">Best (ft)</div>
             </div>
             <div>
               <div className="font-mono-tabular text-2xl font-bold text-[#F3EFE6]">
                 {avgScore.toLocaleString('en-IN')}
               </div>
-              <div className="mt-1 text-[11px] text-[#96938B]">Average</div>
+              <div className="mt-1 text-[11px] text-[#96938B]">Avg (ft)</div>
             </div>
           </div>
 

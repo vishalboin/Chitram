@@ -157,7 +157,7 @@ export function SummaryScreen({
       </div>
 
       <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
-        {/* LEFT COLUMN: Verdict Header + Interactive 7-Reel Depth Profile + Staggered Recap */}
+        {/* LEFT COLUMN: Verdict Header + Interactive 7-Reel 35mm Footage Print + Staggered Recap */}
         <div className="flex flex-col gap-6 lg:col-span-7">
           {/* Scoreboard Editorial Card */}
           <motion.section
@@ -206,19 +206,19 @@ export function SummaryScreen({
               </div>
             </div>
 
-            {/* Interactive 7-Reel Depth Dive Profile (visualizes how deep each reel sank!) */}
+            {/* Interactive 7-Reel 35mm Film Strip Print (visualizes footage spooled per reel) */}
             <div className="mt-6 rounded-xl border border-[#282830] bg-[#101015]/95 p-4">
               <div className="mb-3 flex items-center justify-between text-[10px] font-mono-tabular tracking-wider text-[#96938B]">
-                <span>7-REEL DEPTH SILHOUETTE · CLICK A REEL TO INSPECT</span>
-                <span>1,000 FT MAX</span>
+                <span>7-REEL 35MM FOOTAGE PRINT · CLICK A REEL TO INSPECT</span>
+                <span>1,000 FT / REEL</span>
               </div>
               <div
-                aria-label="Seven-round depth chart"
-                className="grid h-24 grid-cols-7 items-start gap-2"
+                aria-label="Seven-reel 35mm footage print chart"
+                className="grid h-28 grid-cols-7 items-start gap-2"
               >
                 {effectiveRun.results.map((r, idx) => {
                   const tier = TIERS[r.tier];
-                  const depthPct = r.score > 0 ? Math.max(16, (r.score / 1000) * 100) : 10;
+                  const footagePct = r.score > 0 ? Math.max(18, (r.score / 1000) * 100) : 10;
                   const isSelected = expandedRound === r.roundNumber;
                   return (
                     <button
@@ -230,7 +230,17 @@ export function SummaryScreen({
                       title={`Reel 0${r.roundNumber}: ${r.matchedAnswer?.canonical ?? 'Assam'} (${r.score} ft · ${tier.label})`}
                       className="group flex h-full flex-col items-center justify-start focus-visible:outline-none"
                     >
-                      <div className="relative flex h-full w-full flex-col items-center overflow-hidden rounded-md bg-[#18181D]/60 p-0.5">
+                      {/* Mini brass reel cap bar at top */}
+                      <div
+                        className="mb-1 h-1.5 w-full rounded-[2px] border border-[#2E2E38] bg-[#1D1D24] transition-colors group-hover:border-[#E2A83B]/60"
+                        style={{
+                          borderColor: isSelected ? tier.color : undefined,
+                        }}
+                      />
+
+                      {/* Vertical 35mm film-strip well */}
+                      <div className="relative flex w-full flex-1 flex-col items-center overflow-hidden rounded-[4px] border border-[#24242E] bg-[#0B0B0F]">
+                        {/* Unspooled illuminated 35mm celluloid strip */}
                         <motion.div
                           initial={{ scaleY: 0 }}
                           animate={{ scaleY: 1 }}
@@ -240,15 +250,38 @@ export function SummaryScreen({
                             stiffness: 180,
                             damping: 20,
                           }}
-                          className="w-full origin-top rounded-sm transition-opacity group-hover:opacity-100"
+                          className="relative w-full origin-top transition-opacity group-hover:opacity-100"
                           style={{
-                            height: `${depthPct}%`,
-                            backgroundColor: tier.color,
-                            opacity: isSelected ? 1 : 0.85,
+                            height: `${footagePct}%`,
+                            background:
+                              r.score > 0
+                                ? `linear-gradient(180deg, ${tier.color}AA 0%, ${tier.color} 100%)`
+                                : '#C84B4B80',
+                            opacity: isSelected ? 1 : 0.88,
                             boxShadow: isSelected ? `0 0 12px ${tier.color}` : 'none',
                           }}
                         />
-                        <span className="mt-auto pb-0.5 font-mono-tabular text-[9px] text-[#96938B] group-hover:text-[#F3EFE6]">
+
+                        {/* Left & right mini 35mm sprocket perforations */}
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-y-0.5 left-[2px] w-[2px] opacity-75"
+                          style={{
+                            backgroundImage:
+                              'repeating-linear-gradient(180deg, #09090C 0px, #09090C 3px, transparent 3px, transparent 7px)',
+                          }}
+                        />
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-y-0.5 right-[2px] w-[2px] opacity-75"
+                          style={{
+                            backgroundImage:
+                              'repeating-linear-gradient(180deg, #09090C 0px, #09090C 3px, transparent 3px, transparent 7px)',
+                          }}
+                        />
+
+                        {/* Bottom Reel Label */}
+                        <span className="relative z-10 mt-auto pb-0.5 font-mono-tabular text-[9px] text-[#96938B] drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] group-hover:text-[#F3EFE6]">
                           R{r.roundNumber}
                         </span>
                       </div>
@@ -366,7 +399,7 @@ export function SummaryScreen({
                             className="font-mono-tabular text-sm font-semibold"
                             style={{ color: tier.color }}
                           >
-                            {result.score > 0 ? `+${result.score}` : '0'}
+                            {result.score > 0 ? `+${result.score} ft` : '0 ft'}
                           </div>
                           <div className="text-[11px] text-[#96938B]">
                             {tier.label}

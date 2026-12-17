@@ -13,14 +13,13 @@ import {
   saveCompletedRun,
   savePlayerStats,
 } from './engine/storage';
-import { BackdropBurst, CinemaBackdrop } from './components/CinemaBackdrop';
+import { BackdropBurst, CinemaBackdrop, LiveReelMotion } from './components/CinemaBackdrop';
 import { Header } from './components/Header';
 import { TitleScreen } from './components/TitleScreen';
 import { FilmLeaderCountdown } from './components/FilmLeaderCountdown';
-import { PlayScreen } from './components/PlayScreen';
-import { RevealCard } from './components/RevealCard';
+import { ReelStage } from './components/ReelStage';
 import { SummaryScreen } from './components/SummaryScreen';
-import { ReelDepthGauge } from './components/ReelDepthGauge';
+import { ReelFootageGauge } from './components/ReelFootageGauge';
 import { RulesModal } from './components/RulesModal';
 import { StatsModal } from './components/StatsModal';
 import { isSoundMuted, playProjectorClack, playReelAdvance, setSoundMuted } from './utils/sound';
@@ -83,8 +82,14 @@ export default function App() {
   const [isUrgent, setIsUrgent] = useState(false);
   const [burst, setBurst] = useState<BackdropBurst | null>(null);
 
-  // Synced depth gauge state (drops on reveal landing so canvas sparks + side gauge fire together!)
-  const [committedGaugeScore, setCommittedGaugeScore] = useState(0);
+  // Synced 60fps continuous 35mm reel state (liveRef drives canvas smoothly; display state drives gauge)
+  const liveReelRef = useRef<LiveReelMotion>({
+    footage: 0,
+    velocity: 0,
+    accentColor: '#E2A83B',
+    jammed: false,
+  });
+  const [liveGaugeFootage, setLiveGaugeFootage] = useState(0);
   const [latestDelta, setLatestDelta] = useState(0);
   const [latestTier, setLatestTier] = useState<TierId | null>(null);
   const [deltaKey, setDeltaKey] = useState(0);
@@ -145,30 +150,37 @@ export default function App() {
 
   const recentPromptKeysRef = useRef<string[]>([]);
 
+  const resetLiveReel = useCallback(() => {
+    liveReelRef.current = {
+      footage: 0,
+      velocity: 0,
+      accentColor: '#E2A83B',
+      jammed: false,
+    };
+    setLiveGaugeFootage(0);
+    setLatestDelta(0);
+    setLatestTier(null);
+    setDeltaKey(0);
+  }, []);
+
   const handleStartGame = useCallback((practice: boolean) => {
     setEdition(dailyEdition);
     setIsPracticeReplay(practice);
     setRoundIndex(0);
     setRoundResults([]);
     setLatestResult(null);
-    setCommittedGaugeScore(0);
-    setLatestDelta(0);
-    setLatestTier(null);
-    setDeltaKey(0);
+    resetLiveReel();
     setPhase('countdown');
-  }, [dailyEdition]);
+  }, [dailyEdition, resetLiveReel]);
 
   const handleReplayActiveEdition = useCallback(() => {
     setIsPracticeReplay(true);
     setRoundIndex(0);
     setRoundResults([]);
     setLatestResult(null);
-    setCommittedGaugeScore(0);
-    setLatestDelta(0);
-    setLatestTier(null);
-    setDeltaKey(0);
+    resetLiveReel();
     setPhase('countdown');
-  }, []);
+  }, [resetLiveReel]);
 
   const handleStartUnlimited = useCallback(() => {
     const drafted = draftDynamicEdition({
@@ -182,12 +194,9 @@ export default function App() {
     setRoundIndex(0);
     setRoundResults([]);
     setLatestResult(null);
-    setCommittedGaugeScore(0);
-    setLatestDelta(0);
-    setLatestTier(null);
-    setDeltaKey(0);
+    resetLiveReel();
     setPhase('countdown');
-  }, []);
+  }, [resetLiveReel]);
 
   // Keyboard Enter / Space start shortcut on Title Screen
   useEffect(() => {
@@ -239,6 +248,8 @@ export default function App() {
 
   const handleRoundComplete = useCallback((result: RoundResult) => {
     setIsUrgent(false);
+    setLatestTier(null);
+    setLatestDelta(0);
     if (result.matchedAnswer) {
       const updatedCounts = recordLocalPick(result.matchedAnswer.id);
       setExtraPickCounts(updatedCounts);
@@ -248,10 +259,15 @@ export default function App() {
     setPhase('reveal');
   }, []);
 
+  const handleLiveFootageChange = useCallback((footage: number, activeTier: TierId | null) => {
+    setLiveGaugeFootage(footage);
+    setLatestTier(activeTier);
+  }, []);
+
   const handlePlungeLanded = useCallback(
     (result: RoundResult) => {
       const newTotal = roundResults.reduce((sum, r) => sum + r.score, 0);
-      setCommittedGaugeScore(newTotal);
+      setLiveGaugeFootage(newTotal);
       setLatestDelta(result.score);
       setLatestTier(result.tier);
       setDeltaKey((k) => k + 1);
@@ -316,14 +332,14 @@ export default function App() {
     phase === 'summary' && activeCompletedRun
       ? activeCompletedRun.totalScore
       : phase === 'reveal'
-      ? committedGaugeScore
+      ? liveGaugeFootage
       : runningScore;
   const currentQuote = ARCHIVAL_TFI_QUOTES[quoteIdx];
 
   return (
     <MotionConfig reducedMotion="user">
       <div className="relative flex min-h-[100dvh] flex-col bg-[#0E0E11] text-[#F3EFE6]">
-        {/* Animated full-viewport 35mm cinema hall backdrop */}
+        {/* Continuous Realistic Full-Viewport 35mm Film Reel World */}
         <CinemaBackdrop
           phase={phase}
           runningScore={backdropScore}
@@ -331,6 +347,7 @@ export default function App() {
           archivalCut={archivalCut}
           isUrgent={phase === 'playing' && isUrgent}
           burst={burst}
+          liveReelRef={liveReelRef}
         />
 
         {/* Subtle SVG film grain overlay */}
@@ -379,8 +396,8 @@ export default function App() {
           onOpenStats={() => setStatsOpen(true)}
         />
 
-        {/* Dedicated Crystal-Clear Side Points & Vault Depth Gauge */}
-        <ReelDepthGauge
+        {/* Right-Side Unspooling 35mm Film Strip Footage Gauge */}
+        <ReelFootageGauge
           phase={phase}
           score={backdropScore}
           latestDelta={latestDelta}
@@ -432,41 +449,27 @@ export default function App() {
             </motion.div>
           )}
 
-          {phase === 'playing' && (
+          {(phase === 'playing' || phase === 'reveal') && (
             <motion.div
-              key={`phase-playing-${roundIndex}`}
+              key="phase-reel-stage"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              exit={{ opacity: 0, y: -14 }}
-              transition={{ duration: 0.18 }}
+              exit={{ opacity: 0, y: -18 }}
+              transition={{ duration: 0.22 }}
               className="flex flex-1 flex-col"
             >
-              <PlayScreen
+              <ReelStage
+                phase={phase}
                 round={edition.rounds[roundIndex]}
                 totalRounds={edition.rounds.length}
                 completedResults={roundResults}
+                latestResult={latestResult}
                 runningScore={runningScore}
                 extraPickCounts={extraPickCounts}
+                liveReelRef={liveReelRef}
+                onLiveFootageChange={handleLiveFootageChange}
                 onUrgencyChange={setIsUrgent}
                 onRoundComplete={handleRoundComplete}
-              />
-            </motion.div>
-          )}
-
-          {phase === 'reveal' && latestResult && (
-            <motion.div
-              key={`phase-reveal-${roundIndex}`}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0, y: -22 }}
-              transition={{ duration: 0.2 }}
-              className="flex flex-1 flex-col"
-            >
-              <RevealCard
-                result={latestResult}
-                totalRounds={edition.rounds.length}
-                completedResults={roundResults}
-                runningScore={runningScore}
                 onPlungeLanded={handlePlungeLanded}
                 onAdvance={handleAdvanceFromReveal}
               />

@@ -154,4 +154,118 @@ export function playReelAdvance(): void {
   }
 }
 
+export function playReelLockStamp(isRare: boolean): void {
+  try {
+    const ctx = getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    // Tactile projector gate shutter click
+    const clickOsc = ctx.createOscillator();
+    const clickGain = ctx.createGain();
+    clickOsc.type = 'square';
+    clickOsc.frequency.setValueAtTime(260, now);
+    clickOsc.frequency.exponentialRampToValueAtTime(68, now + 0.04);
+    clickGain.gain.setValueAtTime(0.045, now);
+    clickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+    clickOsc.connect(clickGain);
+    clickGain.connect(ctx.destination);
+    clickOsc.start(now);
+    clickOsc.stop(now + 0.05);
+
+    // Warm resonant lock chord for rare Cult/Banisa cuts
+    if (isRare) {
+      [523.25, 659.25, 783.99].forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        const start = now + 0.02 + idx * 0.04;
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, start);
+        gain.gain.setValueAtTime(0.001, start);
+        gain.gain.linearRampToValueAtTime(0.05, start + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.34);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(start);
+        osc.stop(start + 0.36);
+      });
+    }
+  } catch {
+    // Silent fallback
+  }
+}
+
+export function playFilmJamSnap(): void {
+  try {
+    const ctx = getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    [0, 0.075].forEach((offset, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const t = now + offset;
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(i === 0 ? 155 : 92, t);
+      osc.frequency.exponentialRampToValueAtTime(42, t + 0.09);
+      gain.gain.setValueAtTime(0.055, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.11);
+    });
+  } catch {
+    // Silent fallback
+  }
+}
+
+/** Neutral mechanical projector-engage click when a valid guess is accepted (no tier spoiler!) */
+export function playAcceptClick(): void {
+  try {
+    const ctx = getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(420, now);
+    osc.frequency.exponentialRampToValueAtTime(560, now + 0.06);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.05, now + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.1);
+  } catch {
+    // Silent fallback
+  }
+}
+
+/** Subtle rising 35mm sprocket click played periodically as footage climbs during a drop */
+export function playSprocketPulse(footageRatio: number): void {
+  try {
+    const ctx = getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const clamped = Math.min(1, Math.max(0, footageRatio));
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    const baseFreq = 220 + clamped * 440;
+    osc.frequency.setValueAtTime(baseFreq, now);
+    osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.72, now + 0.032);
+    gain.gain.setValueAtTime(0.024, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.036);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.04);
+  } catch {
+    // Silent fallback
+  }
+}
+
+
+
 

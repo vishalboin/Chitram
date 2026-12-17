@@ -188,11 +188,11 @@ export function renderTicketStubCanvas(
     ctx.textAlign = 'right';
     ctx.fillStyle = tier.color;
     ctx.font = '600 20px "JetBrains Mono", monospace';
-    ctx.fillText(tier.label.toUpperCase(), innerX + innerW - 156, y + 6);
+    ctx.fillText(tier.label.toUpperCase(), innerX + innerW - 184, y + 6);
 
     ctx.fillStyle = result.score > 0 ? '#F3EFE6' : '#96938B';
-    ctx.font = '700 26px "JetBrains Mono", monospace';
-    ctx.fillText(result.score > 0 ? `+${result.score}` : '0', innerX + innerW - 42, y + 7);
+    ctx.font = '700 24px "JetBrains Mono", monospace';
+    ctx.fillText(result.score > 0 ? `+${result.score} ft` : '0 ft', innerX + innerW - 42, y + 7);
   });
 
   // 5. Perforated Tear Line across notches
@@ -212,7 +212,7 @@ export function renderTicketStubCanvas(
   ctx.textAlign = 'left';
   ctx.fillStyle = '#96938B';
   ctx.font = '500 20px "JetBrains Mono", monospace';
-  ctx.fillText('TOTAL REEL SCORE', innerX + 24, notchY + 54);
+  ctx.fillText('TOTAL REEL FOOTAGE', innerX + 24, notchY + 54);
 
   ctx.fillStyle = '#E2A83B';
   ctx.font = '700 84px "JetBrains Mono", monospace';
@@ -220,8 +220,8 @@ export function renderTicketStubCanvas(
 
   const scoreWidth = ctx.measureText(run.totalScore.toLocaleString('en-IN')).width;
   ctx.fillStyle = '#96938B';
-  ctx.font = '500 32px "JetBrains Mono", monospace';
-  ctx.fillText('/ 7,000', innerX + 36 + scoreWidth, notchY + 136);
+  ctx.font = '500 30px "JetBrains Mono", monospace';
+  ctx.fillText('/ 7,000 FT', innerX + 36 + scoreWidth, notchY + 136);
 
   // Verdict title
   ctx.fillStyle = '#F3EFE6';

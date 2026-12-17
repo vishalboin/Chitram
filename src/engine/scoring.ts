@@ -142,7 +142,7 @@ export function getVerdictForTotal(totalScore: number): { title: string; subtitl
     return { title: 'FDFS Cinephile', subtitle: 'Steady instincts across all seven reels.' };
   }
   if (totalScore >= 1000) {
-    return { title: 'Matinee Regular', subtitle: 'Safe picks today — reach deeper next round.' };
+    return { title: 'Matinee Regular', subtitle: 'Safe picks today — unspool rarer cuts next round.' };
   }
   return { title: 'Assam', subtitle: '25 seconds goes fast.' };
 }
@@ -153,7 +153,7 @@ export function formatWhatsAppShareText(run: CompletedDailyRun, editionCode: str
   const lines = [
     `చిత్రం · CHITRAM ${editionCode}`,
     emojiRow,
-    `${run.totalScore.toLocaleString('en-IN')} / 7,000 · ${verdict}`,
+    `${run.totalScore.toLocaleString('en-IN')} / 7,000 ft · ${verdict}`,
   ];
   if (run.archivalCut) {
     lines.push('🎞️ 35MM ARCHIVAL CUT');
