@@ -1,0 +1,337 @@
+import masterCatalogRaw from '../data/masterCatalog.json';
+import {
+  CatalogRoundQuery,
+  CompactCatalogFilm,
+  CompactDubbedFilm,
+  MasterCatalogData,
+} from '../types/catalog';
+import { AnswerEntry, DailyEdition } from '../types/game';
+import { normalizeBasic, normalizeTeluguPhonetic } from './phonetic';
+
+const catalog = masterCatalogRaw as MasterCatalogData;
+
+// Pre-build O(1) lookup indices for people, studios, dubbed films, and Telugu films
+const personNameToId = new Map<string, number>();
+catalog.people.forEach((name, idx) => {
+  personNameToId.set(name.toLowerCase(), idx);
+});
+
+const studioNameToId = new Map<string, number>();
+catalog.studios.forEach((name, idx) => {
+  studioNameToId.set(name.toLowerCase(), idx);
+});
+
+const dubbedBasicIndex = new Map<string, CompactDubbedFilm>();
+const dubbedPhoneticIndex = new Map<string, CompactDubbedFilm>();
+
+for (const dub of catalog.dubbedFilms) {
+  const terms = dub.aliases ? [dub.title, ...dub.aliases] : [dub.title];
+  for (const term of terms) {
+    const b = normalizeBasic(term);
+    const p = normalizeTeluguPhonetic(term);
+    if (b && !dubbedBasicIndex.has(b)) dubbedBasicIndex.set(b, dub);
+    if (p && !dubbedPhoneticIndex.has(p)) dubbedPhoneticIndex.set(p, dub);
+  }
+}
+
+// Canonical spelling aliases present across scraped Telugu cinema records
+const PERSON_NAME_ALIASES: Record<string, string[]> = {
+  'thaman s': ['thaman s', 'es.es. thaman'],
+  'jagapathi babu': ['jagapathi babu', 'jagapati babu'],
+  'k. viswanath': ['k. viswanath', 'kasinathuni viswanath'],
+  'ram gopal varma': ['ram gopal varma', 'raam gopaal varma'],
+  'srinu vaitla': ['srinu vaitla', 'shreenu vaitla'],
+  brahmanandam: ['brahmanandam', 'brahmaanandam'],
+  'prakash raj': ['prakash raj', 'prakaash raaj'],
+  'rajendra prasad': ['rajendra prasad', 'raajendra prasaad'],
+  'anushka shetty': ['anushka shetty', 'anushka', 'anushka shetti'],
+  samantha: ['samantha', 'samantha ruth prabhu', 'samantha akkineni'],
+  'jr. ntr': ['jr. ntr', 'ntr', 'n. t. rama rao jr'],
+  'k. chakravarthy': ['k. chakravarthy', 'chakravarthy'],
+  'ghantasala': ['ghantasala', 'ghantasala venkateswara rao'],
+  'satyam': ['satyam', 'chellapilla satyam'],
+  'v. madhusudhana rao': ['v. madhusudhana rao', 'v. madhusudhan rao'],
+  't. rama rao': ['t. rama rao', 'tatineni rama rao'],
+  'jandhyala': ['jandhyala', 'jandhyala subramanya sastry'],
+  'kodi ramakrishna': ['kodi ramakrishna', 'kodi raamakrushna'],
+  'dasari narayana rao': ['dasari narayana rao', 'dasari yoganand'],
+  'tharun bhascker': ['tharun bhascker', 'tharun bhascker dhaassyam'],
+  'boyapati srinu': ['boyapati srinu', 'boyapati sreenu'],
+};
+
+const STUDIO_NAME_ALIASES: Record<string, string[]> = {
+  'sri venkateswara creations': ['sri venkateswara creations', 'shree venkateshvara kriyeshans'],
+  'people media factory': ['people media factory', 'peepul meediyaa phyaaktaree'],
+  'haarika & hassine creations': ['haarika & hassine creations', 'haarika & haasini kriyeshans'],
+  '14 reels entertainment': ['14 reels entertainment', '14 reels entartainment', '14 reels plus'],
+};
+
+function resolvePersonIds(name: string): number[] {
+  const key = name.toLowerCase();
+  const variants = PERSON_NAME_ALIASES[key] ?? [key];
+  const ids: number[] = [];
+  for (const variant of variants) {
+    const id = personNameToId.get(variant);
+    if (id != null) ids.push(id);
+  }
+  return ids;
+}
+
+function resolveStudioIds(name: string): number[] {
+  const key = name.toLowerCase();
+  const variants = STUDIO_NAME_ALIASES[key] ?? [key];
+  const ids: number[] = [];
+  for (const variant of variants) {
+    const id = studioNameToId.get(variant);
+    if (id != null) ids.push(id);
+  }
+  return ids;
+}
+
+// Keep highest-popularity film per normalized key for O(1) mismatch explanation & fast seeding
+const filmBasicIndex = new Map<string, CompactCatalogFilm>();
+const filmPhoneticIndex = new Map<string, CompactCatalogFilm>();
+const catalogByPhonetic = new Map<string, CompactCatalogFilm[]>();
+const sortedFilmsByPop = [...catalog.films].sort((a, b) => b.popularity - a.popularity);
+
+for (const film of sortedFilmsByPop) {
+  const titlePhonetic = normalizeTeluguPhonetic(film.title);
+  if (titlePhonetic) {
+    const list = catalogByPhonetic.get(titlePhonetic);
+    if (list) {
+      list.push(film);
+    } else {
+      catalogByPhonetic.set(titlePhonetic, [film]);
+    }
+  }
+
+  const terms = film.aliases ? [film.title, ...film.aliases] : [film.title];
+  for (const term of terms) {
+    const b = normalizeBasic(term);
+    const p = normalizeTeluguPhonetic(term);
+    if (b && !filmBasicIndex.has(b)) filmBasicIndex.set(b, film);
+    if (p && !filmPhoneticIndex.has(p)) filmPhoneticIndex.set(p, film);
+  }
+}
+
+const queryResultCache = new Map<string, AnswerEntry[]>();
+
+function filmMatchesQuery(film: CompactCatalogFilm, query: CatalogRoundQuery): boolean {
+  if (query.actor) {
+    const pids = resolvePersonIds(query.actor);
+    if (pids.length === 0 || !film.cast?.some((id) => pids.includes(id))) return false;
+  }
+
+  if (query.composer) {
+    const pids = resolvePersonIds(query.composer);
+    if (pids.length === 0 || !film.composers?.some((id) => pids.includes(id))) return false;
+  }
+
+  if (query.director) {
+    const pids = resolvePersonIds(query.director);
+    if (pids.length === 0 || !film.directors?.some((id) => pids.includes(id))) return false;
+  }
+
+  if (query.studio) {
+    const sids = resolveStudioIds(query.studio);
+    if (sids.length === 0 || !film.studios?.some((id) => sids.includes(id))) return false;
+  }
+
+  if (query.year !== undefined) {
+    if (film.year !== query.year) return false;
+  }
+
+  if (query.remakeOfLangs && query.remakeOfLangs.length > 0) {
+    if (!film.remakeOfLangs?.some((l) => query.remakeOfLangs!.includes(l))) {
+      return false;
+    }
+  }
+
+  if (query.constraints) {
+    const cleaned = normalizeBasic(film.title);
+    const words = cleaned.split(' ').filter(Boolean);
+    if (query.constraints.maxWords && words.length > query.constraints.maxWords) {
+      return false;
+    }
+    if (
+      query.constraints.startsWith &&
+      !cleaned.startsWith(query.constraints.startsWith.toLowerCase())
+    ) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+/**
+ * Combines curated round entries (preserving explicit IDs, acronyms, and extra aliases)
+ * with all qualifying films from the 8,700+ film Master Telugu Cinema Catalog,
+ * applying the catalog's data-driven internet-signal popularity & pickCount formula.
+ */
+export function buildRoundAnswersFromCatalog(
+  query: CatalogRoundQuery,
+  curatedSeeds: AnswerEntry[] = []
+): AnswerEntry[] {
+  const cacheKey = curatedSeeds.length === 0 ? JSON.stringify(query) : null;
+  if (cacheKey && queryResultCache.has(cacheKey)) {
+    return queryResultCache.get(cacheKey)!;
+  }
+
+  const byTitleKey = new Map<string, AnswerEntry>();
+
+  // 1. Seed curated answers first so explicit IDs, acronyms, and subtitles are preserved
+  for (const seed of curatedSeeds) {
+    const key = normalizeTeluguPhonetic(seed.canonical);
+    if (key) byTitleKey.set(key, { ...seed });
+  }
+
+  // Apply formula-computed popularity & pickCount onto curated film seeds when matched in catalog
+  for (const existing of byTitleKey.values()) {
+    const key = normalizeTeluguPhonetic(existing.canonical);
+    const candidates = catalogByPhonetic.get(key);
+    if (!candidates || candidates.length === 0) continue;
+    const matched =
+      (existing.year && candidates.find((c) => c.year === existing.year)) || candidates[0];
+    if (matched) {
+      existing.baselinePopularity = matched.popularity;
+      existing.pickCount = matched.pickCount;
+      if (!existing.year && matched.year) existing.year = matched.year;
+    }
+  }
+
+  // 2. Append every qualifying catalog film not already in curatedSeeds (highest popularity first)
+  for (const film of sortedFilmsByPop) {
+    if (!filmMatchesQuery(film, query)) continue;
+
+    const key = normalizeTeluguPhonetic(film.title);
+    if (!key) continue;
+
+    const existing = byTitleKey.get(key);
+    if (existing) {
+      // Merge extra catalog aliases onto curated seed
+      if (film.aliases && film.aliases.length > 0) {
+        const merged = new Set([...(existing.aliases ?? []), ...film.aliases]);
+        existing.aliases = Array.from(merged);
+      }
+      continue;
+    }
+
+    byTitleKey.set(key, {
+      id: `cat-${film.id}`,
+      canonical: film.title,
+      ...(film.year ? { year: film.year } : {}),
+      ...(film.aliases ? { aliases: film.aliases } : {}),
+      baselinePopularity: film.popularity,
+      pickCount: film.pickCount,
+    });
+  }
+
+  const result = Array.from(byTitleKey.values());
+  if (cacheKey) {
+    queryResultCache.set(cacheKey, result);
+  }
+  return result;
+}
+
+/**
+ * O(1) lookup across 5,250+ non-Telugu Indian films (Tamil, Malayalam, Kannada, Hindi)
+ * including Telugu dubbed titles like Aparichitudu, Robo, Bichagadu, KGF, Kantara.
+ */
+export function findDubbedFilmInCatalog(rawInput: string): CompactDubbedFilm | null {
+  const b = normalizeBasic(rawInput);
+  if (b && dubbedBasicIndex.has(b)) {
+    return dubbedBasicIndex.get(b)!;
+  }
+  if (b && filmBasicIndex.has(b)) {
+    return null;
+  }
+  const p = normalizeTeluguPhonetic(rawInput);
+  if (p && p.length >= 4 && dubbedPhoneticIndex.has(p)) {
+    return dubbedPhoneticIndex.get(p)!;
+  }
+  return null;
+}
+
+/**
+ * When a player enters a real Telugu film from the master catalog that doesn't match
+ * the active round's filter, return a crisp, non-spoiler inline explanation.
+ */
+export function findMismatchReasonInCatalog(
+  rawInput: string,
+  query?: CatalogRoundQuery
+): string | null {
+  if (!query) return null;
+
+  const b = normalizeBasic(rawInput);
+  const p = normalizeTeluguPhonetic(rawInput);
+  const film = (b && filmBasicIndex.get(b)) || (p && p.length >= 4 && filmPhoneticIndex.get(p));
+  if (!film) return null;
+
+  const yrLabel = film.year ? ` (${film.year})` : '';
+
+  if (query.year !== undefined && film.year && film.year !== query.year) {
+    return `${film.title}${yrLabel} released in ${film.year} — ${query.year} Telugu releases only!`;
+  }
+  if (query.actor) {
+    return `${film.title}${yrLabel} is a Telugu film, but doesn’t star ${query.actor}!`;
+  }
+  if (query.composer) {
+    const actualComp = film.composers?.[0] != null ? catalog.people[film.composers[0]] : null;
+    if (actualComp && actualComp.toLowerCase() !== query.composer.toLowerCase()) {
+      return `${film.title}${yrLabel} has music by ${actualComp}, not ${query.composer}!`;
+    }
+    return `${film.title}${yrLabel} wasn’t composed by ${query.composer}!`;
+  }
+  if (query.director) {
+    const actualDir = film.directors?.[0] != null ? catalog.people[film.directors[0]] : null;
+    if (actualDir && actualDir.toLowerCase() !== query.director.toLowerCase()) {
+      return `${film.title}${yrLabel} was directed by ${actualDir}, not ${query.director}!`;
+    }
+    return `${film.title}${yrLabel} wasn’t directed by ${query.director}!`;
+  }
+  if (query.studio) {
+    const actualStudio = film.studios?.[0] != null ? catalog.studios[film.studios[0]] : null;
+    if (actualStudio && actualStudio.toLowerCase() !== query.studio.toLowerCase()) {
+      return `${film.title}${yrLabel} was produced by ${actualStudio}, not ${query.studio}!`;
+    }
+    return `${film.title}${yrLabel} isn’t a ${query.studio} production!`;
+  }
+  if (query.remakeOfLangs && query.remakeOfLangs.length > 0) {
+    const actualLang = film.remakeOfLangs?.[0];
+    if (actualLang && !query.remakeOfLangs.includes(actualLang)) {
+      return `${film.title}${yrLabel} is a ${actualLang} remake — ${query.remakeOfLangs.join(' or ')} remakes only!`;
+    }
+    return `${film.title}${yrLabel} is an original Telugu film, not a ${query.remakeOfLangs.join('/')} remake!`;
+  }
+
+  return null;
+}
+
+export function hydrateEditionWithCatalog(edition: DailyEdition): DailyEdition {
+  return {
+    ...edition,
+    rounds: edition.rounds.map((round) =>
+      round.catalogQuery
+        ? {
+            ...round,
+            answers: buildRoundAnswersFromCatalog(round.catalogQuery, round.answers),
+          }
+        : round
+    ),
+  };
+}
+
+export function getMasterCatalogStats(): {
+  teluguFilms: number;
+  dubbedFilms: number;
+  people: number;
+  studios: number;
+} {
+  return {
+    teluguFilms: catalog.films.length,
+    dubbedFilms: catalog.dubbedFilms.length,
+    people: catalog.people.length,
+    studios: catalog.studios.length,
+  };
+}

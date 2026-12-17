@@ -1,0 +1,520 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion, MotionConfig } from 'motion/react';
+import { ARCHIVAL_TFI_QUOTES } from './data/day1';
+import { getActiveDailyEdition, getDailyEditionByNumber } from './engine/dailySchedule';
+import { draftDynamicEdition } from './engine/dynamicCatalog';
+import { CompletedDailyRun, DailyEdition, GamePhase, PlayerStats, RoundResult, TierId } from './types/game';
+import {
+  applyCompletedRunToStats,
+  loadCompletedRun,
+  loadExtraPickCounts,
+  loadPlayerStats,
+  recordLocalPick,
+  saveCompletedRun,
+  savePlayerStats,
+} from './engine/storage';
+import { BackdropBurst, CinemaBackdrop } from './components/CinemaBackdrop';
+import { Header } from './components/Header';
+import { TitleScreen } from './components/TitleScreen';
+import { FilmLeaderCountdown } from './components/FilmLeaderCountdown';
+import { PlayScreen } from './components/PlayScreen';
+import { RevealCard } from './components/RevealCard';
+import { SummaryScreen } from './components/SummaryScreen';
+import { ReelDepthGauge } from './components/ReelDepthGauge';
+import { RulesModal } from './components/RulesModal';
+import { StatsModal } from './components/StatsModal';
+import { isSoundMuted, playProjectorClack, playReelAdvance, setSoundMuted } from './utils/sound';
+import { TIERS } from './engine/scoring';
+
+function resolveDailyEditionFromUrl(): DailyEdition {
+  if (typeof window !== 'undefined') {
+    const dayParam = new URLSearchParams(window.location.search).get('day');
+    if (dayParam) {
+      const parsed = Number.parseInt(dayParam, 10);
+      if (Number.isFinite(parsed) && parsed >= 1) {
+        return getDailyEditionByNumber(parsed);
+      }
+    }
+  }
+  return getActiveDailyEdition();
+}
+
+export default function App() {
+  const [dailyEdition, setDailyEdition] = useState<DailyEdition>(() => resolveDailyEditionFromUrl());
+  const [edition, setEdition] = useState<DailyEdition>(() => {
+    if (typeof window !== 'undefined') {
+      const reelParam = new URLSearchParams(window.location.search).get('reel');
+      if (reelParam && reelParam.trim().length > 0) {
+        return draftDynamicEdition({ seed: reelParam.trim() }).edition;
+      }
+    }
+    return dailyEdition;
+  });
+
+  const [savedRun, setSavedRun] = useState<CompletedDailyRun | null>(() =>
+    loadCompletedRun(dailyEdition.editionNumber)
+  );
+  const [stats, setStats] = useState<PlayerStats>(() => loadPlayerStats());
+  const [extraPickCounts, setExtraPickCounts] = useState<Record<string, number>>(() =>
+    loadExtraPickCounts()
+  );
+
+  const [phase, setPhase] = useState<GamePhase>(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('autostart') === '1' || params.get('reel')) {
+        return 'playing';
+      }
+    }
+    return 'title';
+  });
+
+  const [isPracticeReplay, setIsPracticeReplay] = useState(false);
+  const [roundIndex, setRoundIndex] = useState(0);
+  const [roundResults, setRoundResults] = useState<RoundResult[]>([]);
+  const [latestResult, setLatestResult] = useState<RoundResult | null>(null);
+  const [activeCompletedRun, setActiveCompletedRun] = useState<CompletedDailyRun | null>(
+    savedRun
+  );
+
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const [statsOpen, setStatsOpen] = useState(false);
+  const [muted, setMuted] = useState(() => isSoundMuted());
+  const [isUrgent, setIsUrgent] = useState(false);
+  const [burst, setBurst] = useState<BackdropBurst | null>(null);
+
+  // Synced depth gauge state (drops on reveal landing so canvas sparks + side gauge fire together!)
+  const [committedGaugeScore, setCommittedGaugeScore] = useState(0);
+  const [latestDelta, setLatestDelta] = useState(0);
+  const [latestTier, setLatestTier] = useState<TierId | null>(null);
+  const [deltaKey, setDeltaKey] = useState(0);
+
+  // Brief 35mm film-splice cue overlay between reels
+  const [reelCue, setReelCue] = useState<string | null>(null);
+  const reelCueTimerRef = useRef<number>(0);
+
+  // 35mm Archival Cut Easter Egg (5 taps on logo)
+  const [archivalCut, setArchivalCut] = useState(false);
+  const [flickerKey, setFlickerKey] = useState(0);
+  const [quoteIdx, setQuoteIdx] = useState(0);
+  const tapTimestampsRef = useRef<number[]>([]);
+
+  // Mirror state machine to document.body.dataset for testability
+  useEffect(() => {
+    document.body.dataset.state = phase;
+    document.body.dataset.archival = archivalCut ? 'true' : 'false';
+  }, [phase, archivalCut]);
+
+  // Rotate TFI archival quotes once 35mm Easter Egg is unlocked
+  useEffect(() => {
+    if (!archivalCut) return;
+    const interval = window.setInterval(() => {
+      setQuoteIdx((idx) => (idx + 1) % ARCHIVAL_TFI_QUOTES.length);
+    }, 6500);
+    return () => window.clearInterval(interval);
+  }, [archivalCut]);
+
+  useEffect(() => {
+    return () => window.clearTimeout(reelCueTimerRef.current);
+  }, []);
+
+  const handleToggleMute = useCallback(() => {
+    setMuted((prev) => {
+      const next = !prev;
+      setSoundMuted(next);
+      return next;
+    });
+  }, []);
+
+  // Auto-advance to the next IST daily edition at midnight when on Title screen
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (new URLSearchParams(window.location.search).get('day')) return;
+    const interval = window.setInterval(() => {
+      const latest = getActiveDailyEdition();
+      if (latest.editionNumber !== dailyEdition.editionNumber) {
+        setDailyEdition(latest);
+        setSavedRun(loadCompletedRun(latest.editionNumber));
+        if (phase === 'title') {
+          setEdition(latest);
+        }
+      }
+    }, 30000);
+    return () => window.clearInterval(interval);
+  }, [dailyEdition.editionNumber, phase]);
+
+  const recentPromptKeysRef = useRef<string[]>([]);
+
+  const handleStartGame = useCallback((practice: boolean) => {
+    setEdition(dailyEdition);
+    setIsPracticeReplay(practice);
+    setRoundIndex(0);
+    setRoundResults([]);
+    setLatestResult(null);
+    setCommittedGaugeScore(0);
+    setLatestDelta(0);
+    setLatestTier(null);
+    setDeltaKey(0);
+    setPhase('countdown');
+  }, [dailyEdition]);
+
+  const handleReplayActiveEdition = useCallback(() => {
+    setIsPracticeReplay(true);
+    setRoundIndex(0);
+    setRoundResults([]);
+    setLatestResult(null);
+    setCommittedGaugeScore(0);
+    setLatestDelta(0);
+    setLatestTier(null);
+    setDeltaKey(0);
+    setPhase('countdown');
+  }, []);
+
+  const handleStartUnlimited = useCallback(() => {
+    const drafted = draftDynamicEdition({
+      excludeKeys: recentPromptKeysRef.current,
+    });
+    // Keep up to last 21 prompt keys excluded so back-to-back drafts feel fresh
+    recentPromptKeysRef.current = [...recentPromptKeysRef.current, ...drafted.promptKeys].slice(-21);
+
+    setEdition(drafted.edition);
+    setIsPracticeReplay(false);
+    setRoundIndex(0);
+    setRoundResults([]);
+    setLatestResult(null);
+    setCommittedGaugeScore(0);
+    setLatestDelta(0);
+    setLatestTier(null);
+    setDeltaKey(0);
+    setPhase('countdown');
+  }, []);
+
+  // Keyboard Enter / Space start shortcut on Title Screen
+  useEffect(() => {
+    if (phase !== 'title' || rulesOpen || statsOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        if (tag === 'BUTTON' || tag === 'A' || tag === 'INPUT') return;
+        e.preventDefault();
+        if (savedRun) {
+          setActiveCompletedRun(savedRun);
+          setPhase('summary');
+        } else {
+          handleStartGame(false);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [phase, rulesOpen, statsOpen, savedRun, handleStartGame]);
+
+  // 5-tap Easter Egg on "చిత్రం · CHITRAM" logo + Home navigation from Summary
+  const handleLogoTap = useCallback(() => {
+    const now = Date.now();
+    const recent = tapTimestampsRef.current.filter((t) => now - t < 2800);
+    recent.push(now);
+    tapTimestampsRef.current = recent;
+
+    if (recent.length >= 5) {
+      tapTimestampsRef.current = [];
+      playProjectorClack();
+      setFlickerKey((k) => k + 1);
+      setArchivalCut(true);
+      setQuoteIdx((idx) => (idx + 1) % ARCHIVAL_TFI_QUOTES.length);
+
+      if (activeCompletedRun && !activeCompletedRun.archivalCut) {
+        const stamped = { ...activeCompletedRun, archivalCut: true };
+        setActiveCompletedRun(stamped);
+        setSavedRun(stamped);
+        saveCompletedRun(stamped);
+      }
+      return;
+    }
+
+    if (phase === 'summary') {
+      setPhase('title');
+    }
+  }, [activeCompletedRun, phase]);
+
+  const handleRoundComplete = useCallback((result: RoundResult) => {
+    setIsUrgent(false);
+    if (result.matchedAnswer) {
+      const updatedCounts = recordLocalPick(result.matchedAnswer.id);
+      setExtraPickCounts(updatedCounts);
+    }
+    setRoundResults((prev) => [...prev, result]);
+    setLatestResult(result);
+    setPhase('reveal');
+  }, []);
+
+  const handlePlungeLanded = useCallback(
+    (result: RoundResult) => {
+      const newTotal = roundResults.reduce((sum, r) => sum + r.score, 0);
+      setCommittedGaugeScore(newTotal);
+      setLatestDelta(result.score);
+      setLatestTier(result.tier);
+      setDeltaKey((k) => k + 1);
+      setBurst({
+        key: Date.now(),
+        color: TIERS[result.tier].color,
+        intensity: result.score > 0 ? Math.min(1, Math.max(0.28, result.score / 1000)) : 0,
+      });
+    },
+    [roundResults]
+  );
+
+  const handleAdvanceFromReveal = useCallback(() => {
+    playReelAdvance();
+    if (roundIndex + 1 < edition.rounds.length) {
+      const nextNum = roundIndex + 2;
+      setReelCue(`REEL 0${nextNum} · UNWINDING`);
+      window.clearTimeout(reelCueTimerRef.current);
+      reelCueTimerRef.current = window.setTimeout(() => {
+        setReelCue(null);
+      }, 460);
+
+      setRoundIndex((idx) => idx + 1);
+      setLatestResult(null);
+      setPhase('playing');
+      return;
+    }
+
+    const totalScore = roundResults.reduce((sum, r) => sum + r.score, 0);
+    const completedRun: CompletedDailyRun = {
+      editionNumber: edition.editionNumber,
+      completedAtIso: new Date().toISOString(),
+      totalScore,
+      archivalCut,
+      results: roundResults,
+    };
+
+    const updatedStats = applyCompletedRunToStats(stats, completedRun, isPracticeReplay);
+    setStats(updatedStats);
+    savePlayerStats(updatedStats);
+
+    if (edition.editionNumber > 0 && (!isPracticeReplay || !savedRun)) {
+      setSavedRun(completedRun);
+      saveCompletedRun(completedRun);
+    }
+
+    setActiveCompletedRun(completedRun);
+    setPhase('summary');
+  }, [
+    roundIndex,
+    edition.rounds.length,
+    edition.editionNumber,
+    roundResults,
+    archivalCut,
+    stats,
+    isPracticeReplay,
+    savedRun,
+  ]);
+
+  const runningScore = roundResults.reduce((sum, r) => sum + r.score, 0);
+  const backdropScore =
+    phase === 'summary' && activeCompletedRun
+      ? activeCompletedRun.totalScore
+      : phase === 'reveal'
+      ? committedGaugeScore
+      : runningScore;
+  const currentQuote = ARCHIVAL_TFI_QUOTES[quoteIdx];
+
+  return (
+    <MotionConfig reducedMotion="user">
+      <div className="relative flex min-h-[100dvh] flex-col bg-[#0E0E11] text-[#F3EFE6]">
+        {/* Animated full-viewport 35mm cinema hall backdrop */}
+        <CinemaBackdrop
+          phase={phase}
+          runningScore={backdropScore}
+          roundNumber={roundIndex + 1}
+          archivalCut={archivalCut}
+          isUrgent={phase === 'playing' && isUrgent}
+          burst={burst}
+        />
+
+        {/* Subtle SVG film grain overlay */}
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none fixed inset-0 z-30 ${
+            archivalCut ? 'film-grain film-grain-archival' : 'film-grain'
+          }`}
+        />
+
+        {/* Brief 35mm projector flicker flash when Easter egg unlocks */}
+        {flickerKey > 0 && (
+          <div
+            key={flickerKey}
+            aria-hidden="true"
+            className="animate-projector-flicker pointer-events-none fixed inset-0 z-40 bg-[#E2A83B]"
+          />
+        )}
+
+        {/* Brief non-blocking 35mm Reel Splice Banner between rounds */}
+        <AnimatePresence>
+          {reelCue && (
+            <motion.div
+              key={reelCue}
+              initial={{ opacity: 0, scaleY: 0.7 }}
+              animate={{ opacity: 1, scaleY: 1 }}
+              exit={{ opacity: 0, scaleY: 0.7 }}
+              transition={{ duration: 0.22 }}
+              aria-hidden="true"
+              className="pointer-events-none fixed inset-x-0 top-16 z-40 flex justify-center"
+            >
+              <div className="rounded-lg border border-[#E2A83B]/45 bg-[#141419]/95 px-4 py-1.5 font-mono-tabular text-[11px] font-semibold tracking-[0.22em] text-[#E2A83B] shadow-2xl">
+                ▼ {reelCue} ▼
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        <Header
+          editionCode={edition.editionCode}
+          archivalCut={archivalCut}
+          muted={muted}
+          onToggleMute={handleToggleMute}
+          onLogoTap={handleLogoTap}
+          onOpenRules={() => setRulesOpen(true)}
+          onOpenStats={() => setStatsOpen(true)}
+        />
+
+        {/* Dedicated Crystal-Clear Side Points & Vault Depth Gauge */}
+        <ReelDepthGauge
+          phase={phase}
+          score={backdropScore}
+          latestDelta={latestDelta}
+          latestTier={latestTier}
+          deltaKey={deltaKey}
+        />
+
+        {/* Seamless Spring Phase & Reel Transitions */}
+        <AnimatePresence mode="wait">
+          {phase === 'title' && (
+            <motion.div
+              key="phase-title"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0, y: -18 }}
+              transition={{ duration: 0.22 }}
+              className="flex flex-1 flex-col"
+            >
+              <TitleScreen
+                edition={dailyEdition}
+                existingRun={savedRun}
+                archivalCut={archivalCut}
+                onStartGame={handleStartGame}
+                onStartUnlimited={handleStartUnlimited}
+                onViewSummary={() => {
+                  if (savedRun) {
+                    setEdition(dailyEdition);
+                    setActiveCompletedRun(savedRun);
+                    setPhase('summary');
+                  }
+                }}
+              />
+            </motion.div>
+          )}
+
+          {phase === 'countdown' && (
+            <motion.div
+              key="phase-countdown"
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 1.04 }}
+              transition={{ duration: 0.2 }}
+              className="flex flex-1 flex-col"
+            >
+              <FilmLeaderCountdown
+                editionCode={edition.editionCode}
+                onComplete={() => setPhase('playing')}
+              />
+            </motion.div>
+          )}
+
+          {phase === 'playing' && (
+            <motion.div
+              key={`phase-playing-${roundIndex}`}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0, y: -14 }}
+              transition={{ duration: 0.18 }}
+              className="flex flex-1 flex-col"
+            >
+              <PlayScreen
+                round={edition.rounds[roundIndex]}
+                totalRounds={edition.rounds.length}
+                completedResults={roundResults}
+                runningScore={runningScore}
+                extraPickCounts={extraPickCounts}
+                onUrgencyChange={setIsUrgent}
+                onRoundComplete={handleRoundComplete}
+              />
+            </motion.div>
+          )}
+
+          {phase === 'reveal' && latestResult && (
+            <motion.div
+              key={`phase-reveal-${roundIndex}`}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0, y: -22 }}
+              transition={{ duration: 0.2 }}
+              className="flex flex-1 flex-col"
+            >
+              <RevealCard
+                result={latestResult}
+                totalRounds={edition.rounds.length}
+                completedResults={roundResults}
+                runningScore={runningScore}
+                onPlungeLanded={handlePlungeLanded}
+                onAdvance={handleAdvanceFromReveal}
+              />
+            </motion.div>
+          )}
+
+          {phase === 'summary' && activeCompletedRun && (
+            <motion.div
+              key="phase-summary"
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.26 }}
+              className="flex flex-1 flex-col"
+            >
+              <SummaryScreen
+                edition={edition}
+                run={activeCompletedRun}
+                archivalCut={archivalCut}
+                onReplay={handleReplayActiveEdition}
+                onNewUnlimited={handleStartUnlimited}
+                onBack={() => {
+                  setEdition(dailyEdition);
+                  setPhase('title');
+                }}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Rotating TFI Archival Quote Strip (unlocked via 5-tap Easter egg) */}
+        {archivalCut && (
+          <footer
+            data-testid="archival-quote-bar"
+            className="relative z-10 border-t border-[#E2A83B]/20 bg-[#0E0E11]/90 px-4 py-3 text-center"
+          >
+            <p className="mx-auto max-w-2xl text-xs italic text-[#E2A83B]/90">
+              {currentQuote.quote}{' '}
+              <span className="not-italic font-mono-tabular text-[#96938B]">
+                — {currentQuote.film} ({currentQuote.year})
+              </span>
+            </p>
+          </footer>
+        )}
+
+        <RulesModal open={rulesOpen} onClose={() => setRulesOpen(false)} />
+        <StatsModal open={statsOpen} stats={stats} onClose={() => setStatsOpen(false)} />
+      </div>
+    </MotionConfig>
+  );
+}

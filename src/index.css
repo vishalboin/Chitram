@@ -1,0 +1,307 @@
+@import "tailwindcss";
+
+@theme {
+  --font-telugu: "Noto Serif Telugu", serif;
+  --font-serif: "Instrument Serif", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-cinema-bg: #0E0E11;
+  --color-cinema-card: #18181D;
+  --color-cinema-elevated: #202027;
+  --color-cinema-border: #282830;
+  --color-cinema-ivory: #F3EFE6;
+  --color-cinema-muted: #96938B;
+  --color-cinema-brass: #E2A83B;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: #0E0E11;
+    color: #F3EFE6;
+    font-family: var(--font-sans);
+    min-height: 100dvh;
+    overflow-x: hidden;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button,
+  a,
+  input {
+    outline: none;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible {
+    outline: 2px solid #E2A83B;
+    outline-offset: 2px;
+  }
+}
+
+.font-telugu {
+  font-family: var(--font-telugu);
+}
+
+.font-display {
+  font-family: var(--font-serif);
+}
+
+.font-mono-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Soft overhead projector beam */
+.projector-glow {
+  background: radial-gradient(
+    ellipse 70% 42% at 50% -6%,
+    rgba(226, 168, 59, 0.12) 0%,
+    rgba(226, 168, 59, 0.04) 45%,
+    rgba(14, 14, 17, 0) 78%
+  );
+  transition: opacity 500ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.projector-glow-archival {
+  background: radial-gradient(
+    ellipse 82% 52% at 50% -4%,
+    rgba(226, 168, 59, 0.24) 0%,
+    rgba(222, 122, 34, 0.09) 48%,
+    rgba(14, 14, 17, 0) 80%
+  );
+}
+
+/* Subtle SVG film grain overlay */
+.film-grain {
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 220 220' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+  opacity: 0.04;
+}
+
+.film-grain-archival {
+  opacity: 0.07;
+}
+
+/* Dramatic Cinema Gate Shake on wrong guess (X + Y + micro-tilt) */
+@keyframes input-shake {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  14% {
+    transform: translate3d(-9px, 3px, 0) rotate(-0.55deg);
+  }
+  28% {
+    transform: translate3d(8px, -4px, 0) rotate(0.45deg);
+  }
+  44% {
+    transform: translate3d(-6px, 2px, 0) rotate(-0.3deg);
+  }
+  62% {
+    transform: translate3d(5px, -2px, 0) rotate(0.2deg);
+  }
+  80% {
+    transform: translate3d(-2px, 1px, 0) rotate(-0.1deg);
+  }
+}
+
+.animate-shake {
+  animation: input-shake 380ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+/* Clapperboard top hinge snap when a slate prompt lands */
+@keyframes clapper-snap {
+  0% {
+    transform: rotate(-14deg);
+  }
+  55% {
+    transform: rotate(2deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+.animate-clapper-snap {
+  transform-origin: left bottom;
+  animation: clapper-snap 380ms cubic-bezier(0.22, 1.4, 0.36, 1) forwards;
+}
+
+/* Rarity Gate Line Flash when plunging answer slices through */
+@keyframes gate-flash {
+  0% {
+    filter: brightness(2.4);
+    transform: scaleX(1.02);
+  }
+  100% {
+    filter: brightness(1);
+    transform: scaleX(1);
+  }
+}
+
+.animate-gate-flash {
+  animation: gate-flash 520ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Golden Capsule Shimmer for Cult Fan / Banisa plunge */
+@keyframes gold-capsule-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 1.5px rgba(226, 168, 59, 0.85), 0 0 22px rgba(226, 168, 59, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 2px rgba(243, 224, 178, 0.95), 0 0 38px rgba(226, 168, 59, 0.72);
+  }
+}
+
+.animate-gold-pulse {
+  animation: gold-capsule-pulse 900ms ease-in-out infinite;
+}
+
+/* Urgency crimson perimeter vignette pulse (<5s left) */
+@keyframes edge-throb {
+  0%,
+  100% {
+    opacity: 0.18;
+  }
+  50% {
+    opacity: 0.72;
+  }
+}
+
+.animate-edge-throb {
+  animation: edge-throb 850ms ease-in-out infinite;
+}
+
+/* Subtle cinema title breathing / marquee flicker */
+@keyframes marquee-flicker {
+  0%,
+  92%,
+  95%,
+  100% {
+    opacity: 1;
+  }
+  93% {
+    opacity: 0.82;
+  }
+  94% {
+    opacity: 0.96;
+  }
+}
+
+.animate-marquee-flicker {
+  animation: marquee-flicker 6s step-end infinite;
+}
+
+/* 35mm projector flicker Easter egg */
+@keyframes projector-flicker {
+  0% {
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.16;
+  }
+  28% {
+    opacity: 0.03;
+  }
+  45% {
+    opacity: 0.19;
+  }
+  65% {
+    opacity: 0.04;
+  }
+  82% {
+    opacity: 0.1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.animate-projector-flicker {
+  animation: projector-flicker 420ms steps(2, end) forwards;
+}
+
+/* 35mm SMPTE Film Leader Countdown Animations */
+@keyframes leader-hand-sweep {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-leader-hand {
+  animation: leader-hand-sweep 560ms linear forwards;
+}
+
+@keyframes leader-numeral-pop {
+  0% {
+    opacity: 0.35;
+    transform: scale(1.16);
+  }
+  28% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-leader-numeral {
+  animation: leader-numeral-pop 240ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-leader-sweep {
+  background: conic-gradient(
+    from 0deg at 50% 50%,
+    rgba(226, 168, 59, 0.22) 0deg,
+    rgba(226, 168, 59, 0.06) 64deg,
+    rgba(226, 168, 59, 0) 110deg,
+    rgba(226, 168, 59, 0) 360deg
+  );
+  animation: leader-hand-sweep 560ms linear forwards;
+}
+
+/* Subtle vertical celluloid gate scratch jitter */
+@keyframes film-scratch {
+  0%,
+  100% {
+    opacity: 0.3;
+    transform: translateX(0);
+  }
+  33% {
+    opacity: 0.8;
+    transform: translateX(4px);
+  }
+  66% {
+    opacity: 0.15;
+    transform: translateX(-3px);
+  }
+}
+
+.animate-film-scratch {
+  animation: film-scratch 420ms steps(2, end) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-shake,
+  .animate-clapper-snap,
+  .animate-gate-flash,
+  .animate-gold-pulse,
+  .animate-edge-throb,
+  .animate-marquee-flicker,
+  .animate-projector-flicker,
+  .animate-leader-hand,
+  .animate-leader-numeral,
+  .animate-leader-sweep,
+  .animate-film-scratch {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
