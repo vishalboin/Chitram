@@ -17,14 +17,14 @@
           "description": "Immutable Firebase Auth UID of the user who created the room.",
           "minLength": 1,
           "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
+          "pattern": "^[a-zA-Z0-9_-]+$"
         },
         "hostId": {
           "type": "string",
           "description": "Firebase Auth UID of the current authoritative host managing timers and bots.",
           "minLength": 1,
           "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
+          "pattern": "^[a-zA-Z0-9_-]+$"
         },
         "status": {
           "type": "string",
