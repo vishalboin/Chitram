@@ -1,11 +1,9 @@
 import { initializeApp } from 'firebase/app';
 import {
-  GoogleAuthProvider,
   User,
   getAuth,
   onAuthStateChanged,
-  signInWithPopup,
-  signOut,
+  signInAnonymously,
 } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
@@ -14,8 +12,6 @@ const app = initializeApp(firebaseConfig);
 
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
-export const googleProvider = new GoogleAuthProvider();
-googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export enum OperationType {
   CREATE = 'create',
@@ -69,13 +65,20 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
-export async function signInWithGoogle(): Promise<User> {
-  const cred = await signInWithPopup(auth, googleProvider);
-  return cred.user;
-}
+let pendingAnonSignIn: Promise<User> | null = null;
 
-export async function signOutFirebase(): Promise<void> {
-  await signOut(auth);
+export async function ensureAnonymousSession(): Promise<User> {
+  if (auth.currentUser) {
+    return auth.currentUser;
+  }
+  if (!pendingAnonSignIn) {
+    pendingAnonSignIn = signInAnonymously(auth)
+      .then((cred) => cred.user)
+      .finally(() => {
+        pendingAnonSignIn = null;
+      });
+  }
+  return pendingAnonSignIn;
 }
 
 export function subscribeToAuth(cb: (user: User | null) => void): () => void {

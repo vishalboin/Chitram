@@ -2,7 +2,7 @@
 
 ## 1. Data Invariants
 1. **Path & Code Integrity**: Every document in `/partyRooms/{roomCode}` must use a strict 4-character room code matching `^[A-Z2-9]{4}$` and `data.code == roomCode`.
-2. **Verified Identity**: Only authenticated users with `request.auth.token.email_verified == true` may read or write `/partyRooms/{roomCode}`. No PII (email, phone, address) is stored in room documents.
+2. **Automatic Guest Identity (Anonymous Auth)**: Every client automatically acquires a signed Firebase Anonymous Auth session (`request.auth != null`) with no visible login prompt. No PII (email, phone, address) is stored in room documents.
 3. **Immutable Ownership & Timestamps**: `creatorId`, `code`, and `createdAt` are immutable after creation. `createdAt == request.time` on create; `updatedAt == request.time` on create and update.
 4. **Bounded Collections**: `memberUids` (1..8), `players` (1..8), `usedAnswers` (0..60), and `usedPromptKeys` (0..60) are strictly bounded to prevent resource exhaustion.
 5. **Action-Scoped Updates**: Every update must pass `isValidPartyRoom(incoming())` and match one explicit action (`JoinRoom`, `LeaveRoom`, `HostLobbyConfig`, `HostStartOrRematch`, `HolderPassTurn`, `HostGameTick`, `HostCloseRoom`) with an exact `affectedKeys().hasOnly(...)` allowlist.
@@ -12,7 +12,7 @@
 
 ## 2. The "Dirty Dozen" Adversarial Payloads
 1. **Unauthenticated Create**: Creating `/partyRooms/ABCD` with `auth == null` -> `PERMISSION_DENIED`.
-2. **Unverified Email Create**: Creating `/partyRooms/ABCD` with `email_verified: false` -> `PERMISSION_DENIED`.
+2. **Mismatched Room Code**: Creating `/partyRooms/ABCD` with `data.code == "WXYZ"` -> `PERMISSION_DENIED`.
 3. **Identity Spoofing on Create**: Setting `creatorId` or `hostId` to another user's UID (`"victim_uid"`) -> `PERMISSION_DENIED`.
 4. **Ghost / Shadow Field Injection**: Including extra field `isAdmin: true` or `bonusTickets: 99` on create or update -> `PERMISSION_DENIED`.
 5. **Path ID Poisoning**: Attempting create/get/update on `/partyRooms/AAAA_1KB_JUNK_ID` (invalid room code) -> `PERMISSION_DENIED`.

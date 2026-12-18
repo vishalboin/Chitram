@@ -8,12 +8,9 @@ service cloud.firestore {
     }
 
     // --- Hardened Global Primitives ---
+    // Supports frictionless Firebase Anonymous Auth sessions (no login prompt required)
     function isSignedIn() {
       return request.auth != null;
-    }
-
-    function isVerifiedUser() {
-      return isSignedIn() && request.auth.token.email_verified == true;
     }
 
     function incoming() {
@@ -328,18 +325,18 @@ service cloud.firestore {
 
     match /partyRooms/{roomCode} {
       // Single-doc get: active rooms (for 4-letter code join) or member's own room, or non-existent code check
-      allow get: if isVerifiedUser()
+      allow get: if isSignedIn()
         && isValidRoomCode(roomCode)
         && (resource == null || existing().status == 'active' || request.auth.uid in existing().memberUids);
 
       // Pillar 8: Strict rule-side query enforcement for public waiting rooms only
-      allow list: if isVerifiedUser()
+      allow list: if isSignedIn()
         && existing().status == 'active'
         && existing().isPublic == true
         && existing().phase == 'waiting';
 
       // Pillar 2, 3, 13: Validated creation bound strictly to caller UID and server timestamps
-      allow create: if isVerifiedUser()
+      allow create: if isSignedIn()
         && isValidRoomCode(roomCode)
         && isValidPartyRoom(incoming(), roomCode)
         && incoming().creatorId == request.auth.uid
@@ -357,7 +354,7 @@ service cloud.firestore {
         && incoming().updatedAt == request.time;
 
       // Pillar 2, 4, 6, 12, 13: Validation blueprint first + immutable guards + terminal lock + action allowlists
-      allow update: if isVerifiedUser()
+      allow update: if isSignedIn()
         && isValidRoomCode(roomCode)
         && isValidPartyRoom(incoming(), roomCode)
         && existing().status != 'closed'

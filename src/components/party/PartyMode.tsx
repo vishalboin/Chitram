@@ -25,10 +25,6 @@ export function PartyMode({
   const {
     connected,
     transport,
-    authUser,
-    signingIn,
-    signIn,
-    signOut,
     myPlayerId,
     roomState,
     publicRooms,
@@ -60,16 +56,6 @@ export function PartyMode({
   const propTheme: ArenaPropTheme = 'reel-burn';
 
   const [didAutostart, setDidAutostart] = useState(false);
-
-  // Adopt Google display name automatically if player hasn't customized their stage name yet
-  useEffect(() => {
-    if (authUser?.displayName && playerName === 'Cinephile') {
-      const cleaned = authUser.displayName.split(' ')[0]?.replace(/\s+/g, ' ').trim().slice(0, 16);
-      if (cleaned && cleaned.length >= 2) {
-        setPlayerName(cleaned);
-      }
-    }
-  }, [authUser?.displayName, playerName]);
 
   useEffect(() => {
     try {
@@ -143,10 +129,6 @@ export function PartyMode({
     <PartyLobby
       connected={connected}
       transport={transport}
-      authUser={authUser}
-      signingIn={signingIn}
-      onSignIn={signIn}
-      onSignOut={signOut}
       playerName={playerName}
       onChangeName={setPlayerName}
       avatarId={avatarId}

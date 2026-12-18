@@ -6,7 +6,6 @@ import { buildInitialRoomDoc } from './src/engine/firebasePartyLogic';
 
 interface MockAuth {
   uid: string;
-  email_verified: boolean;
 }
 
 const REQUEST_TIME = 'SERVER_TIME_TOKEN';
@@ -55,7 +54,7 @@ function evaluateRule(params: {
   incoming?: Record<string, unknown>;
 }): 'ALLOW' | 'PERMISSION_DENIED' {
   const { op, auth, roomCode, existing, incoming } = params;
-  if (!auth || auth.email_verified !== true) return 'PERMISSION_DENIED';
+  if (!auth) return 'PERMISSION_DENIED';
 
   if (op === 'list') {
     if (
@@ -137,23 +136,23 @@ function validDoc(uid = 'uid_host_1'): Record<string, unknown> {
   };
 }
 
-test('firestore.rules file enforces all 8 pillars and required security gates', () => {
+test('firestore.rules file enforces all pillars for frictionless Anonymous Auth guest sessions', () => {
   const rulesText = fs.readFileSync(path.resolve(process.cwd(), 'firestore.rules'), 'utf8');
   assert.match(rulesText, /rules_version\s*=\s*'2';/);
   assert.match(rulesText, /match \/\{document=\*\*\}\s*\{\s*allow read, write: if false;/);
-  assert.match(rulesText, /request\.auth\.token\.email_verified == true/);
+  assert.match(rulesText, /function isSignedIn\(\)\s*\{\s*return request\.auth != null;/);
   assert.match(rulesText, /function isValidRoomCode\(code\)/);
   assert.match(rulesText, /function isValidPartyRoom\(data, roomCode\)/);
   assert.match(rulesText, /existing\(\)\.status != 'closed'/);
   assert.match(rulesText, /incoming\(\)\.createdAt == request\.time/);
   assert.match(rulesText, /incoming\(\)\.updatedAt == request\.time/);
-  assert.match(rulesText, /allow list: if isVerifiedUser\(\)\s*&& existing\(\)\.status == 'active'\s*&& existing\(\)\.isPublic == true\s*&& existing\(\)\.phase == 'waiting';/);
+  assert.match(rulesText, /allow list: if isSignedIn\(\)\s*&& existing\(\)\.status == 'active'\s*&& existing\(\)\.isPublic == true\s*&& existing\(\)\.phase == 'waiting';/);
   assert.match(rulesText, /allow delete: if false;/);
 });
 
 test('Dirty Dozen adversarial payloads all return PERMISSION_DENIED', () => {
-  const hostAuth: MockAuth = { uid: 'uid_host_1', email_verified: true };
-  const guestAuth: MockAuth = { uid: 'uid_guest_2', email_verified: true };
+  const hostAuth: MockAuth = { uid: 'uid_host_1' };
+  const guestAuth: MockAuth = { uid: 'uid_guest_2' };
 
   // 1. Unauthenticated Create
   assert.equal(
@@ -161,12 +160,12 @@ test('Dirty Dozen adversarial payloads all return PERMISSION_DENIED', () => {
     'PERMISSION_DENIED'
   );
 
-  // 2. Unverified Email Create
+  // 2. Mismatched Room Code
   assert.equal(
     evaluateRule({
       op: 'create',
-      auth: { uid: 'uid_host_1', email_verified: false },
-      roomCode: 'ABCD',
+      auth: hostAuth,
+      roomCode: 'WXYZ',
       incoming: validDoc(),
     }),
     'PERMISSION_DENIED'
@@ -297,7 +296,7 @@ test('Dirty Dozen adversarial payloads all return PERMISSION_DENIED', () => {
     'PERMISSION_DENIED'
   );
 
-  // Positive sanity check: legitimate verified host create succeeds
+  // Positive sanity check: legitimate guest create succeeds
   assert.equal(
     evaluateRule({ op: 'create', auth: hostAuth, roomCode: 'ABCD', incoming: validDoc() }),
     'ALLOW'

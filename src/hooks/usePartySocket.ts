@@ -14,9 +14,8 @@ import {
 import {
   OperationType,
   db,
+  ensureAnonymousSession,
   handleFirestoreError,
-  signInWithGoogle,
-  signOutFirebase,
   subscribeToAuth,
 } from '../firebase';
 import {
@@ -52,7 +51,7 @@ import {
   ServerToClientMessage,
 } from '../types/party';
 
-export type PartyTransportState = 'connecting' | 'firebase' | 'auth-required' | 'offline';
+export type PartyTransportState = 'connecting' | 'firebase' | 'setup-required' | 'offline';
 
 let cachedPartyPool: ReturnType<typeof getPartyReadyQuestions> | null = null;
 function getPartyPool() {
@@ -112,16 +111,28 @@ function isPermissionDeniedError(err: unknown): boolean {
   return msg.includes('missing or insufficient permissions') || msg.includes('permission-denied');
 }
 
+function isAnonymousDisabledError(err: unknown): boolean {
+  const code = (err as { code?: string } | null)?.code ?? '';
+  const msg = err instanceof Error ? err.message : String(err);
+  return (
+    code === 'auth/admin-restricted-operation' ||
+    code === 'auth/operation-not-allowed' ||
+    msg.includes('admin-restricted-operation') ||
+    msg.includes('operation-not-allowed')
+  );
+}
+
 export function usePartySocket() {
   const localSessionRef = useRef<LocalPartySession | null>(null);
   const activeRoomCodeRef = useRef<string | null>(null);
   const roomDocRef = useRef<FirestorePartyRoomDoc | null>(null);
   const hostActionInFlightRef = useRef(false);
+  const anonAttemptedRef = useRef(false);
   const unmountedRef = useRef(false);
 
   const [authReady, setAuthReady] = useState(false);
   const [authUser, setAuthUser] = useState<User | null>(null);
-  const [signingIn, setSigningIn] = useState(false);
+  const [anonStatus, setAnonStatus] = useState<'pending' | 'ready' | 'setup-required' | 'offline'>('pending');
   const [activeRoomCode, setActiveRoomCode] = useState<string | null>(null);
   const [remoteRoomDoc, setRemoteRoomDoc] = useState<FirestorePartyRoomDoc | null>(null);
   const [localRoomState, setLocalRoomState] = useState<PartyRoomState | null>(null);
@@ -141,12 +152,14 @@ export function usePartySocket() {
     throw fatalError;
   }
 
-  const isVerifiedUser = Boolean(authUser && authUser.emailVerified);
-  const transport: PartyTransportState = !authReady
-    ? 'connecting'
-    : isVerifiedUser
-    ? 'firebase'
-    : 'auth-required';
+  const transport: PartyTransportState =
+    authReady && authUser
+      ? 'firebase'
+      : anonStatus === 'setup-required'
+      ? 'setup-required'
+      : anonStatus === 'offline'
+      ? 'offline'
+      : 'connecting';
   const connected = transport === 'firebase';
 
   const handleLocalMessage = useCallback((msg: ServerToClientMessage) => {
@@ -172,21 +185,42 @@ export function usePartySocket() {
     }
   }, []);
 
-  // Track Firebase Auth state
+  // Silently establish a frictionless guest session via Firebase Anonymous Auth (zero login UI)
   useEffect(() => {
     unmountedRef.current = false;
     const unsubscribe = subscribeToAuth((user) => {
       if (unmountedRef.current) return;
-      setAuthUser(user);
-      setAuthReady(true);
-      if (!user) {
-        setActiveRoomCode(null);
-        activeRoomCodeRef.current = null;
-        setRemoteRoomDoc(null);
-        roomDocRef.current = null;
-        setPublicRooms([]);
+      if (user) {
+        setAuthUser(user);
+        setAuthReady(true);
+        setAnonStatus('ready');
+        return;
+      }
+
+      if (!anonAttemptedRef.current) {
+        anonAttemptedRef.current = true;
+        void ensureAnonymousSession()
+          .then((guest) => {
+            if (unmountedRef.current) return;
+            setAuthUser(guest);
+            setAuthReady(true);
+            setAnonStatus('ready');
+          })
+          .catch((error) => {
+            if (unmountedRef.current) return;
+            setAuthReady(true);
+            if (isAnonymousDisabledError(error)) {
+              setAnonStatus('setup-required');
+            } else {
+              setAnonStatus('offline');
+            }
+          });
+      } else {
+        setAuthUser(null);
+        setAuthReady(true);
       }
     });
+
     return () => {
       unmountedRef.current = true;
       unsubscribe();
@@ -195,9 +229,9 @@ export function usePartySocket() {
     };
   }, []);
 
-  // Live subscription to active public waiting rooms (ONLY when signed in and in lobby)
+  // Live subscription to active public waiting rooms (ONLY when guest session is ready and in lobby)
   useEffect(() => {
-    if (!authReady || !isVerifiedUser || activeRoomCode || localRoomState) {
+    if (!authReady || !authUser || activeRoomCode || localRoomState) {
       return;
     }
 
@@ -234,11 +268,11 @@ export function usePartySocket() {
     );
 
     return () => unsubscribe();
-  }, [authReady, isVerifiedUser, activeRoomCode, localRoomState]);
+  }, [authReady, authUser, activeRoomCode, localRoomState]);
 
   // Live subscription to active room document
   useEffect(() => {
-    if (!authReady || !isVerifiedUser || !activeRoomCode) {
+    if (!authReady || !authUser || !activeRoomCode) {
       return;
     }
 
@@ -257,7 +291,7 @@ export function usePartySocket() {
           return;
         }
         const data = snap.data() as FirestorePartyRoomDoc;
-        if (data.status === 'closed' || (authUser && !data.memberUids.includes(authUser.uid))) {
+        if (data.status === 'closed' || !data.memberUids.includes(authUser.uid)) {
           setActiveRoomCode(null);
           activeRoomCodeRef.current = null;
           setRemoteRoomDoc(null);
@@ -283,9 +317,8 @@ export function usePartySocket() {
     );
 
     return () => unsubscribe();
-  }, [authReady, isVerifiedUser, activeRoomCode, authUser]);
+  }, [authReady, authUser, activeRoomCode]);
 
-  // Helper to run an authoritative host transition safely inside a Firestore transaction
   const runHostTransaction = useCallback(
     async (
       code: string,
@@ -485,8 +518,8 @@ export function usePartySocket() {
 
   const createFirebaseRoom = useCallback(
     async (msg: Extract<ClientToServerMessage, { type: 'room:create' }>) => {
-      if (!authUser || !authUser.emailVerified) {
-        setErrorMessage('Sign in with Google first to host a live room.');
+      if (!authUser) {
+        setErrorMessage('Live rooms are still connecting.');
         return;
       }
       setErrorMessage(null);
@@ -539,8 +572,8 @@ export function usePartySocket() {
 
   const joinFirebaseRoom = useCallback(
     async (msg: Extract<ClientToServerMessage, { type: 'room:join' }>) => {
-      if (!authUser || !authUser.emailVerified) {
-        setErrorMessage('Sign in with Google first to join a live room.');
+      if (!authUser) {
+        setErrorMessage('Live rooms are still connecting.');
         return;
       }
       const code = sanitizeRoomCode(msg.code);
@@ -600,8 +633,8 @@ export function usePartySocket() {
 
   const quickMatchFirebase = useCallback(
     async (msg: Extract<ClientToServerMessage, { type: 'room:quickplay' }>) => {
-      if (!authUser || !authUser.emailVerified) {
-        setErrorMessage('Sign in with Google first for Quick Match.');
+      if (!authUser) {
+        setErrorMessage('Live rooms are still connecting.');
         return;
       }
       setErrorMessage(null);
@@ -639,7 +672,6 @@ export function usePartySocket() {
           return;
         }
 
-        // No open public room found — create one automatically so friends can join or start with bots!
         await createFirebaseRoom({
           type: 'room:create',
           playerName: msg.playerName,
@@ -715,7 +747,6 @@ export function usePartySocket() {
       const roundPrompt = hydratePromptByKey(current.prompt.key, current.roundNumber);
       if (!roundPrompt) return;
 
-      // Validate locally FIRST so invalid/duplicate guesses never burn a Firestore write!
       const localCheck = applyTurnSubmission(current, {
         actorId: authUser.uid,
         rawInput: rawText,
@@ -778,7 +809,7 @@ export function usePartySocket() {
   );
 
   const refreshPublicRooms = useCallback(async () => {
-    if (!authUser || !authUser.emailVerified) return;
+    if (!authUser) return;
     try {
       const q = query(
         collection(db, 'partyRooms'),
@@ -805,7 +836,6 @@ export function usePartySocket() {
 
   const send = useCallback(
     (msg: ClientToServerMessage) => {
-      // Local Play vs Bots session takes priority when active
       if (localSessionRef.current) {
         if (msg.type === 'room:leave') {
           localSessionRef.current.dispose();
@@ -823,7 +853,6 @@ export function usePartySocket() {
         }
       }
 
-      // Play vs Bots ALWAYS runs locally & instantaneously without requiring login or network
       if (msg.type === 'room:quickplay' && msg.soloWithBots) {
         startLocalBotsMatch(msg);
         return;
@@ -846,7 +875,6 @@ export function usePartySocket() {
           void refreshPublicRooms();
           break;
         case 'game:typing':
-          // Keep typing preview strictly local in Firebase live rooms — ZERO keystroke writes!
           if (authUser) {
             setLocalTyping({ playerId: authUser.uid, text: msg.text.slice(0, 40) });
           }
@@ -901,32 +929,6 @@ export function usePartySocket() {
     ]
   );
 
-  const handleSignIn = useCallback(async () => {
-    setSigningIn(true);
-    setErrorMessage(null);
-    try {
-      await signInWithGoogle();
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      if (!message.includes('popup-closed-by-user')) {
-        setErrorMessage('Google sign-in was blocked or cancelled. Please allow popups and try again.');
-      }
-    } finally {
-      setSigningIn(false);
-    }
-  }, []);
-
-  const handleSignOut = useCallback(async () => {
-    if (activeRoomCodeRef.current) {
-      await leaveFirebaseRoom(activeRoomCodeRef.current);
-    }
-    try {
-      await signOutFirebase();
-    } catch {
-      // ignore
-    }
-  }, [leaveFirebaseRoom]);
-
   const clearRoomState = useCallback(() => {
     localSessionRef.current?.dispose();
     localSessionRef.current = null;
@@ -953,17 +955,6 @@ export function usePartySocket() {
   return {
     connected,
     transport,
-    authReady,
-    authUser: authUser
-      ? {
-          uid: authUser.uid,
-          displayName: authUser.displayName,
-          photoURL: authUser.photoURL,
-        }
-      : null,
-    signingIn,
-    signIn: handleSignIn,
-    signOut: handleSignOut,
     myPlayerId,
     roomState,
     publicRooms,
