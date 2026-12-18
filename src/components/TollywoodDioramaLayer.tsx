@@ -13,11 +13,14 @@ import {
   isoToScreen,
   MayabazarSceneState,
   resolveActiveDioramaScene,
+  resolveExpeditionDioramaScene,
 } from '../utils/tollywoodDiorama';
 
 interface TollywoodDioramaLayerProps {
   phase: GamePhase;
   archivalCut: boolean;
+  roundNumber: number;
+  dioramaOrder: DioramaSceneId[];
 }
 
 interface DioramaParticle {
@@ -200,13 +203,20 @@ function drawGroundedPlinthBase(
   );
 }
 
-export function TollywoodDioramaLayer({ phase, archivalCut }: TollywoodDioramaLayerProps) {
+export function TollywoodDioramaLayer({
+  phase,
+  archivalCut,
+  roundNumber,
+  dioramaOrder,
+}: TollywoodDioramaLayerProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const stateRef = useRef({ phase, archivalCut });
+  const stateRef = useRef({ phase, archivalCut, roundNumber, dioramaOrder });
+  const syncPlacementRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
-    stateRef.current = { phase, archivalCut };
-  }, [phase, archivalCut]);
+    stateRef.current = { phase, archivalCut, roundNumber, dioramaOrder };
+    syncPlacementRef.current?.();
+  }, [phase, archivalCut, roundNumber, dioramaOrder]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -996,13 +1006,75 @@ export function TollywoodDioramaLayer({ phase, archivalCut }: TollywoodDioramaLa
 
     let placement = computeDioramaPlacement(window.innerWidth, window.innerHeight);
     let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let popProgress = 1;
+    let sceneLocalTimer = 0;
+
+    const resolveCurrentScene = (
+      curElapsed: number
+    ): { sceneId: DioramaSceneId | null; sceneLocalSec: number; transitionAlpha: number; allowBottom: boolean; depthSlot: number } => {
+      const { phase: curPhase, roundNumber: curRound, dioramaOrder: curOrder } = stateRef.current;
+
+      if (curPhase === 'playing' || curPhase === 'reveal') {
+        const expScene = resolveExpeditionDioramaScene(curRound, curOrder, forcedScene);
+        return {
+          sceneId: expScene,
+          sceneLocalSec: sceneLocalTimer,
+          transitionAlpha: 1,
+          allowBottom: true,
+          depthSlot: Math.max(0, curRound - 4),
+        };
+      }
+
+      if (curPhase === 'countdown') {
+        if (forcedScene) {
+          return {
+            sceneId: forcedScene,
+            sceneLocalSec: curElapsed,
+            transitionAlpha: 1,
+            allowBottom: false,
+            depthSlot: 0,
+          };
+        }
+        return {
+          sceneId: null,
+          sceneLocalSec: 0,
+          transitionAlpha: 0,
+          allowBottom: false,
+          depthSlot: 0,
+        };
+      }
+
+      // Title & Summary: gentle showcase on desktop theater wing
+      const active = resolveActiveDioramaScene(curElapsed, forcedScene);
+      return {
+        sceneId: active.sceneId,
+        sceneLocalSec: active.sceneLocalSec,
+        transitionAlpha: active.transitionAlpha,
+        allowBottom: false,
+        depthSlot: 0,
+      };
+    };
 
     const syncPlacement = () => {
-      placement = computeDioramaPlacement(window.innerWidth, window.innerHeight);
+      const { phase: curPhase, roundNumber: curRound, dioramaOrder: curOrder } = stateRef.current;
+      const isExpedition = curPhase === 'playing' || curPhase === 'reveal';
+      const activeScene = isExpedition
+        ? resolveExpeditionDioramaScene(curRound, curOrder, forcedScene)
+        : curPhase === 'countdown' && !forcedScene
+        ? null
+        : 'mayabazar';
+
+      placement = computeDioramaPlacement(window.innerWidth, window.innerHeight, {
+        allowBottomStage: isExpedition,
+        depthSlot: isExpedition ? Math.max(0, curRound - 4) : 0,
+      });
       dpr = Math.min(window.devicePixelRatio || 1, 2);
 
-      if (!placement.visible) {
+      if (!placement.visible || !activeScene) {
         canvas.style.display = 'none';
+        if (!activeScene) {
+          canvas.dataset.scene = 'none';
+        }
         return;
       }
 
@@ -1024,6 +1096,7 @@ export function TollywoodDioramaLayer({ phase, archivalCut }: TollywoodDioramaLa
       }
     };
 
+    syncPlacementRef.current = syncPlacement;
     syncPlacement();
     window.addEventListener('resize', syncPlacement);
 
@@ -1033,7 +1106,8 @@ export function TollywoodDioramaLayer({ phase, archivalCut }: TollywoodDioramaLa
     let lastTime = performance.now();
     let elapsedSec = 1.6;
     let moteCooldown = 0;
-    let lastSceneId: DioramaSceneId = forcedScene ?? 'mayabazar';
+    let lastSceneId: DioramaSceneId | null = null;
+    let lastDepthRound = -1;
     const prevState = { happy: false, sparkle: false };
 
     const scheduleNext = () => {
@@ -1052,32 +1126,103 @@ export function TollywoodDioramaLayer({ phase, archivalCut }: TollywoodDioramaLa
       lastTime = now;
       if (!prefersReduced) {
         elapsedSec += dt;
+        sceneLocalTimer += dt;
       }
 
-      if (!placement.visible) {
+      const schedule = resolveCurrentScene(prefersReduced ? 2.1 : elapsedSec);
+      const { phase: curPhase, archivalCut: isArchival, roundNumber: curRound } = stateRef.current;
+
+      if (!schedule.sceneId || !placement.visible) {
+        lastSceneId = schedule.sceneId;
+        lastDepthRound = curRound;
+        canvas.dataset.scene = 'none';
+        canvas.style.display = 'none';
         scheduleNext();
         return;
       }
 
-      const schedule = resolveActiveDioramaScene(prefersReduced ? 2.1 : elapsedSec, forcedScene);
-      if (schedule.sceneId !== lastSceneId) {
+      if (canvas.style.display !== 'block') {
+        syncPlacement();
+      }
+
+      const sceneChanged = schedule.sceneId !== lastSceneId;
+      const expeditionDepthChanged =
+        (curPhase === 'playing' || curPhase === 'reveal') && curRound !== lastDepthRound;
+
+      if (sceneChanged || expeditionDepthChanged) {
         lastSceneId = schedule.sceneId;
+        lastDepthRound = curRound;
         prevState.happy = false;
         prevState.sparkle = false;
         for (const p of particles) p.active = false;
+
+        if (curPhase === 'playing' || curPhase === 'reveal') {
+          sceneLocalTimer = 0.25;
+          popProgress = prefersReduced ? 1 : 0;
+
+          if (!prefersReduced) {
+            const burstColor =
+              schedule.sceneId === 'baahubali'
+                ? '#9BE0EE'
+                : schedule.sceneId === 'eega'
+                ? '#DFAA46'
+                : '#E2A83B';
+            for (let i = 0; i < 10; i++) {
+              const ang = (i / 10) * Math.PI * 2;
+              spawnParticle({
+                kind: 'sparkle',
+                x: localOriginX + Math.cos(ang) * 26 * placement.scale,
+                y: localOriginY + Math.sin(ang) * 14 * placement.scale - 14,
+                vx: Math.cos(ang) * 26,
+                vy: Math.sin(ang) * 18 - 18,
+                size: 1.7,
+                maxLife: 0.72,
+                color: burstColor,
+              });
+            }
+          }
+        } else {
+          popProgress = 1;
+        }
       }
+
+      if (popProgress < 1 && !prefersReduced) {
+        popProgress = Math.min(1, popProgress + dt / 0.62);
+      }
+
+      // Smooth overshoot ease-out for Krillion-style pop-up entrance
+      const pInv = 1 - popProgress;
+      const popScale = popProgress < 1 ? 1 - 0.24 * pInv * pInv : 1;
+      const popOffsetY = popProgress < 1 ? 26 * pInv * pInv : 0;
+      const popAlpha = popProgress < 1 ? Math.min(1, popProgress * 1.45) : 1;
+
       canvas.dataset.scene = schedule.sceneId;
+      canvas.dataset.mode = placement.mode;
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, BOX_W, BOX_H);
 
-      const { phase: curPhase, archivalCut: isArchival } = stateRef.current;
       const baseAlpha =
-        curPhase === 'playing' ? 0.56 : curPhase === 'countdown' ? 0.45 : isArchival ? 0.92 : 0.85;
-      const globalAlpha = baseAlpha * schedule.transitionAlpha;
+        placement.mode === 'bottom'
+          ? curPhase === 'playing'
+            ? 0.56
+            : 0.4
+          : curPhase === 'playing'
+          ? 0.78
+          : curPhase === 'reveal'
+          ? 0.86
+          : isArchival
+          ? 0.92
+          : 0.82;
+      const globalAlpha = baseAlpha * schedule.transitionAlpha * popAlpha;
 
       ctx.save();
       ctx.globalAlpha = globalAlpha;
+      if (popScale !== 1 || popOffsetY !== 0) {
+        ctx.translate(localOriginX, localOriginY + popOffsetY);
+        ctx.scale(popScale, popScale);
+        ctx.translate(-localOriginX, -localOriginY);
+      }
 
       const activeCache = stageCaches[schedule.sceneId];
       if (activeCache.width > 0) {
@@ -1134,7 +1279,7 @@ export function TollywoodDioramaLayer({ phase, archivalCut }: TollywoodDioramaLa
         const a = p.kind === 'sparkle' ? 1 - t : Math.sin(t * Math.PI);
 
         ctx.save();
-        ctx.globalAlpha = a * 0.85 * schedule.transitionAlpha;
+        ctx.globalAlpha = a * 0.85 * schedule.transitionAlpha * popAlpha;
         ctx.fillStyle = p.color;
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.size * (p.kind === 'sparkle' ? 1 - t * 0.4 : 1), 0, Math.PI * 2);
@@ -1149,6 +1294,7 @@ export function TollywoodDioramaLayer({ phase, archivalCut }: TollywoodDioramaLa
     rafId = window.requestAnimationFrame(drawFrame);
     return () => {
       disposed = true;
+      syncPlacementRef.current = null;
       window.removeEventListener('resize', syncPlacement);
       window.clearTimeout(frameTimerId);
       window.cancelAnimationFrame(rafId);
@@ -1159,7 +1305,7 @@ export function TollywoodDioramaLayer({ phase, archivalCut }: TollywoodDioramaLa
     <canvas
       ref={canvasRef}
       data-testid="tollywood-diorama-canvas"
-      data-scene="mayabazar"
+      data-scene="none"
       aria-hidden="true"
       className="pointer-events-none fixed left-0 top-0 z-[2]"
     />

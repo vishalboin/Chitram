@@ -26,6 +26,7 @@ import { StatsModal } from './components/StatsModal';
 import { PartyMode } from './components/party/PartyMode';
 import { isSoundMuted, playProjectorClack, playReelAdvance, setSoundMuted } from './utils/sound';
 import { TIERS } from './engine/scoring';
+import { buildExpeditionDioramaOrder, DioramaSceneId } from './utils/tollywoodDiorama';
 
 function resolveDailyEditionFromUrl(): DailyEdition {
   if (typeof window !== 'undefined') {
@@ -98,6 +99,9 @@ export default function App() {
   const [muted, setMuted] = useState(() => isSoundMuted());
   const [isUrgent, setIsUrgent] = useState(false);
   const [burst, setBurst] = useState<BackdropBurst | null>(null);
+  const [dioramaOrder, setDioramaOrder] = useState<DioramaSceneId[]>(() =>
+    buildExpeditionDioramaOrder(`${Date.now()}-${Math.random()}`)
+  );
 
   // Synced 60fps continuous 35mm reel state (liveRef drives canvas smoothly; display state drives gauge)
   const liveReelRef = useRef<LiveReelMotion>({
@@ -173,6 +177,10 @@ export default function App() {
     setDeltaKey(0);
   }, []);
 
+  const rerollDioramaOrder = useCallback(() => {
+    setDioramaOrder(buildExpeditionDioramaOrder(`${Date.now()}-${Math.random()}`));
+  }, []);
+
   const handleStartGame = useCallback((practice: boolean) => {
     setEdition(dailyEdition);
     setIsPracticeReplay(practice);
@@ -180,9 +188,10 @@ export default function App() {
     setRoundResults([]);
     setLatestResult(null);
     resetLiveReel();
+    rerollDioramaOrder();
     // Keep snappy 3-2-1 leader on fresh Daily play; jump straight in on Replays
     setPhase(practice ? 'playing' : 'countdown');
-  }, [dailyEdition, resetLiveReel]);
+  }, [dailyEdition, resetLiveReel, rerollDioramaOrder]);
 
   const handleReplayActiveEdition = useCallback(() => {
     setIsPracticeReplay(true);
@@ -190,8 +199,9 @@ export default function App() {
     setRoundResults([]);
     setLatestResult(null);
     resetLiveReel();
+    rerollDioramaOrder();
     setPhase('playing');
-  }, [resetLiveReel]);
+  }, [resetLiveReel, rerollDioramaOrder]);
 
   const handleStartUnlimited = useCallback(() => {
     const drafted = draftDynamicEdition({
@@ -206,8 +216,9 @@ export default function App() {
     setRoundResults([]);
     setLatestResult(null);
     resetLiveReel();
+    rerollDioramaOrder();
     setPhase('playing');
-  }, [resetLiveReel]);
+  }, [resetLiveReel, rerollDioramaOrder]);
 
   // Keyboard Enter / Space start shortcut on Title Screen
   useEffect(() => {
@@ -386,8 +397,13 @@ export default function App() {
           liveReelRef={liveReelRef}
         />
 
-        {/* Subtle Isometric Tollywood Miniature Diorama (Mayabazar Prototype) */}
-        <TollywoodDioramaLayer phase={phase} archivalCut={archivalCut} />
+        {/* Depth-Gated Isometric Tollywood Miniature Dioramas (Pop up after Q3 as deeper reels open!) */}
+        <TollywoodDioramaLayer
+          phase={phase}
+          archivalCut={archivalCut}
+          roundNumber={roundIndex + 1}
+          dioramaOrder={dioramaOrder}
+        />
 
         {/* Subtle SVG film grain overlay */}
         <div

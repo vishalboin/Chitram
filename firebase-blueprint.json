@@ -1,0 +1,192 @@
+{
+  "entities": {
+    "PartyRoom": {
+      "title": "PartyRoom",
+      "description": "A real-time CHITRAM Reel Burn multiplayer room synchronized via Firestore.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "4-character uppercase room join code.",
+          "minLength": 4,
+          "maxLength": 4,
+          "pattern": "^[A-Z2-9]{4}$"
+        },
+        "creatorId": {
+          "type": "string",
+          "description": "Immutable Firebase Auth UID of the user who created the room.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "hostId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the current authoritative host managing timers and bots.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "status": {
+          "type": "string",
+          "description": "Lifecycle status of the room; 'closed' is terminal and immutable.",
+          "enum": ["active", "closed"]
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Whether the room is listed in the public waiting rooms browser."
+        },
+        "memberUids": {
+          "type": "array",
+          "description": "Bounded list (1-8) of Firebase Auth UIDs of seated human players."
+        },
+        "phase": {
+          "type": "string",
+          "description": "Current game phase of the Reel Burn match.",
+          "enum": ["waiting", "countdown", "playing", "pop_freeze", "prompt_swap", "ended"]
+        },
+        "settings": {
+          "type": "object",
+          "description": "Clamped room rules (lives, fuse timings, maxPlayers, visibility, propTheme)."
+        },
+        "players": {
+          "type": "array",
+          "description": "Bounded list (1-8) of seated human and studio bot player objects (no PII)."
+        },
+        "prompt": {
+          "type": "object",
+          "description": "Active Telugu cinema prompt snapshot including questionBank key, or null."
+        },
+        "usedAnswers": {
+          "type": "array",
+          "description": "Bounded list (0-60) of canonical movie titles already used in the active prompt."
+        },
+        "usedPromptKeys": {
+          "type": "array",
+          "description": "Bounded list (0-60) of recently played questionBank prompt keys."
+        },
+        "holderId": {
+          "type": "string",
+          "description": "Player ID currently holding the burning reel, or null.",
+          "maxLength": 128
+        },
+        "holderSinceMs": {
+          "type": "number",
+          "description": "Epoch milliseconds when the current holder received the reel, or null."
+        },
+        "fuseEndsAtMs": {
+          "type": "number",
+          "description": "Epoch milliseconds when the active fuse burns out, or null."
+        },
+        "phaseEndsAtMs": {
+          "type": "number",
+          "description": "Epoch milliseconds when the current timed phase transitions, or null."
+        },
+        "countdownEndsAtMs": {
+          "type": "number",
+          "description": "Epoch milliseconds when the 3-2-1 start countdown completes, or null."
+        },
+        "passCountInPrompt": {
+          "type": "number",
+          "description": "Number of accepted movie passes on the current prompt."
+        },
+        "promptPassCap": {
+          "type": "number",
+          "description": "Target pass count to clear the current prompt."
+        },
+        "promptSwapReason": {
+          "type": "string",
+          "description": "Reason for switching prompt ('rally' or 'meltdown'), or null.",
+          "enum": ["rally", "meltdown"]
+        },
+        "roundNumber": {
+          "type": "number",
+          "description": "Current prompt round number within the match."
+        },
+        "matchNumber": {
+          "type": "number",
+          "description": "Monotonically increasing match counter incremented on host rematch."
+        },
+        "winnerId": {
+          "type": "string",
+          "description": "Player ID of the last seat standing when phase is 'ended', or null.",
+          "maxLength": 128
+        },
+        "lastPass": {
+          "type": "object",
+          "description": "Metadata for the most recent accepted pass animation and audio cue, or null."
+        },
+        "lastPop": {
+          "type": "object",
+          "description": "Metadata for the most recent fuse meltdown animation and sample answers, or null."
+        },
+        "calloutSeq": {
+          "type": "number",
+          "description": "Monotonic sequence counter for seat callout bubbles."
+        },
+        "passSeq": {
+          "type": "number",
+          "description": "Monotonic sequence counter for pass events."
+        },
+        "popSeq": {
+          "type": "number",
+          "description": "Monotonic sequence counter for meltdown events."
+        },
+        "updatedAtMs": {
+          "type": "number",
+          "description": "Client-reported epoch milliseconds of last state transition for lobby ordering."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable Firestore server timestamp set on room creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Firestore server timestamp updated on every write."
+        }
+      },
+      "required": [
+        "code",
+        "creatorId",
+        "hostId",
+        "status",
+        "isPublic",
+        "memberUids",
+        "phase",
+        "settings",
+        "players",
+        "prompt",
+        "usedAnswers",
+        "usedPromptKeys",
+        "holderId",
+        "holderSinceMs",
+        "fuseEndsAtMs",
+        "phaseEndsAtMs",
+        "countdownEndsAtMs",
+        "passCountInPrompt",
+        "promptPassCap",
+        "promptSwapReason",
+        "roundNumber",
+        "matchNumber",
+        "winnerId",
+        "lastPass",
+        "lastPop",
+        "calloutSeq",
+        "passSeq",
+        "popSeq",
+        "updatedAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/partyRooms/{roomCode}": {
+      "schema": {
+        "$ref": "#/entities/PartyRoom"
+      },
+      "description": "Active and closed CHITRAM Reel Burn multiplayer rooms keyed by 4-character join code."
+    }
+  }
+}

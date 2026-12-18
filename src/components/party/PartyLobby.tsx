@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Bot, HelpCircle, Lock, Users, Volume2, VolumeX } from 'lucide-react';
+import { ArrowLeft, Bot, HelpCircle, Lock, LogIn, LogOut, Users, Volume2, VolumeX } from 'lucide-react';
 import { BOX_OFFICE_AVATARS, isAvatarUnlocked } from '../../data/boxOfficeAvatars';
 import { BoxOfficeAvatarId, PublicRoomSummary } from '../../types/party';
 import { PartyTransportState } from '../../hooks/usePartySocket';
@@ -9,6 +9,10 @@ import { BoxOfficeAvatarBadge } from './BoxOfficeAvatarBadge';
 interface PartyLobbyProps {
   connected: boolean;
   transport: PartyTransportState;
+  authUser: { uid: string; displayName: string | null; photoURL: string | null } | null;
+  signingIn: boolean;
+  onSignIn: () => void;
+  onSignOut: () => void;
   playerName: string;
   onChangeName: (name: string) => void;
   avatarId: BoxOfficeAvatarId;
@@ -29,6 +33,10 @@ interface PartyLobbyProps {
 export function PartyLobby({
   connected,
   transport,
+  authUser,
+  signingIn,
+  onSignIn,
+  onSignOut,
   playerName,
   onChangeName,
   avatarId,
@@ -137,7 +145,9 @@ export function PartyLobby({
           <span aria-hidden="true">·</span>
           <span>
             {connected
-              ? 'LIVE SERVER'
+              ? 'LIVE ROOMS READY'
+              : transport === 'auth-required'
+              ? 'SIGN IN FOR LIVE'
               : transport === 'offline'
               ? 'BOTS READY'
               : 'CONNECTING…'}
@@ -300,12 +310,51 @@ export function PartyLobby({
             </button>
           </div>
 
-          {!connected && (
+          {/* Live Multiplayer Sign-In / Connected Account Row */}
+          {!connected && transport === 'auth-required' && (
+            <div
+              data-testid="live-rooms-auth-card"
+              className="rounded-lg border border-[#E2A83B]/35 bg-[#1B1811] p-3"
+            >
+              <p className="text-xs leading-snug text-[#D6D0C4]">
+                Sign in with Google to host private rooms, share 4-letter codes, and play live with friends.
+              </p>
+              <button
+                type="button"
+                data-testid="google-signin-btn"
+                disabled={signingIn}
+                onClick={onSignIn}
+                className="mt-2.5 inline-flex min-h-[40px] w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-[#E2A83B]/65 bg-[#262015] px-3.5 py-2 text-xs font-semibold text-[#F6D37B] transition-colors hover:bg-[#31291A] disabled:opacity-60"
+              >
+                <LogIn className="h-3.5 w-3.5" />
+                <span>{signingIn ? 'Signing in…' : 'Sign in with Google for Live Rooms'}</span>
+              </button>
+            </div>
+          )}
+
+          {!connected && transport === 'connecting' && (
             <p className="text-[11px] text-[#96938B]">
-              {transport === 'offline'
-                ? 'Live rooms unavailable right now — Play vs Bots works instantly.'
-                : 'Connecting to live multiplayer rooms… Play vs Bots is ready now.'}
+              Checking live room sign-in… Play vs Bots works right away.
             </p>
+          )}
+
+          {connected && authUser && (
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-[#262630] bg-[#101015] px-3 py-2">
+              <span className="truncate text-[11px] text-[#B8B4AA]">
+                Live rooms signed in as{' '}
+                <strong className="font-semibold text-[#F3EFE6]">
+                  {authUser.displayName?.split(' ')[0] || playerName}
+                </strong>
+              </span>
+              <button
+                type="button"
+                onClick={onSignOut}
+                className="inline-flex items-center gap-1 text-[11px] font-medium text-[#96938B] transition-colors hover:text-[#F3EFE6] whitespace-nowrap shrink-0"
+              >
+                <LogOut className="h-3 w-3" />
+                <span>Sign out</span>
+              </button>
+            </div>
           )}
 
           {/* Host & Join by Code */}
@@ -377,17 +426,23 @@ export function PartyLobby({
               <span className="text-[11px] font-mono-tabular tracking-wider text-[#96938B]">
                 PUBLIC ROOMS
               </span>
-              <button
-                type="button"
-                onClick={onRefreshRooms}
-                className="text-[11px] font-medium text-[#E2A83B] hover:underline"
-              >
-                Refresh
-              </button>
+              {connected && (
+                <button
+                  type="button"
+                  onClick={onRefreshRooms}
+                  className="text-[11px] font-medium text-[#E2A83B] hover:underline"
+                >
+                  Refresh
+                </button>
+              )}
             </div>
 
             <div className="mt-2 flex max-h-36 flex-col gap-1.5 overflow-y-auto">
-              {publicRooms.length === 0 ? (
+              {!connected ? (
+                <p className="py-3 text-center text-xs text-[#706D66]">
+                  Sign in above to browse and join live public rooms.
+                </p>
+              ) : publicRooms.length === 0 ? (
                 <p className="py-3 text-center text-xs text-[#706D66]">
                   No public rooms live. Host one or Play vs Bots!
                 </p>

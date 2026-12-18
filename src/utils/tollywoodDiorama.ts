@@ -2,6 +2,9 @@ export type DioramaSceneId = 'mayabazar' | 'eega' | 'baahubali';
 
 export const DIORAMA_SCENES: DioramaSceneId[] = ['mayabazar', 'eega', 'baahubali'];
 
+/** First 3 questions stay pure 35mm reel; depth dioramas open up starting at Reel 4. */
+export const EXPEDITION_DIORAMA_START_ROUND = 4;
+
 export const MAYABAZAR_LOOP_SEC = 7.2;
 export const EEGA_LOOP_SEC = 7.2;
 export const BAAHUBALI_LOOP_SEC = 7.2;
@@ -82,6 +85,7 @@ export interface DioramaPlacement {
   originY: number;
   scale: number;
   wingWidth: number;
+  mode: 'wing' | 'bottom' | 'none';
 }
 
 export function isoToScreen(
@@ -96,22 +100,72 @@ export function isoToScreen(
   };
 }
 
+function hashSeedString(seed: string): number {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+/**
+ * Generates a shuffled order of the available diorama scenes for an expedition run
+ * so each run reveals Mayabazar, Eega, and Baahubali in a fresh sequence after Q3.
+ */
+export function buildExpeditionDioramaOrder(seed: string | number): DioramaSceneId[] {
+  const pool = [...DIORAMA_SCENES];
+  let state = typeof seed === 'number' ? (seed >>> 0) || 1 : hashSeedString(seed) || 1;
+  for (let i = pool.length - 1; i > 0; i--) {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    const j = state % (i + 1);
+    const tmp = pool[i];
+    pool[i] = pool[j];
+    pool[j] = tmp;
+  }
+  return pool;
+}
+
+/**
+ * Resolves which diorama scene (if any) should be shown for a given expedition round.
+ * - Rounds 1..3: returns null (clean opening 35mm reel).
+ * - Rounds 4..6: opens each of the 3 randomly ordered animations one per depth tier.
+ * - Round 7+: continues smoothly into the deepest reel slot (or cycles in future).
+ */
+export function resolveExpeditionDioramaScene(
+  roundNumber: number,
+  order: readonly DioramaSceneId[],
+  forcedScene?: DioramaSceneId | null
+): DioramaSceneId | null {
+  if (forcedScene && DIORAMA_SCENES.includes(forcedScene)) {
+    return forcedScene;
+  }
+  if (!Number.isFinite(roundNumber) || roundNumber < EXPEDITION_DIORAMA_START_ROUND) {
+    return null;
+  }
+  if (order.length === 0) return null;
+  const depthIdx = Math.floor(roundNumber) - EXPEDITION_DIORAMA_START_ROUND;
+  return order[depthIdx % order.length];
+}
+
 /**
  * Mirrors CinemaBackdrop.tsx strip width math so the miniature diorama
- * nests cleanly inside the open left theater wing without overlapping
- * the 35mm film strip or central game UI.
+ * nests cleanly inside the open left theater wing on desktop, or gently in
+ * the lower film backdrop on smaller viewports during expedition play.
  */
 export function computeDioramaPlacement(
   viewportWidth: number,
-  viewportHeight: number
+  viewportHeight: number,
+  options?: { allowBottomStage?: boolean; depthSlot?: number }
 ): DioramaPlacement {
-  if (viewportWidth < 960 || viewportHeight < 520) {
+  if (viewportHeight < 520) {
     return {
       visible: false,
       originX: 0,
       originY: 0,
       scale: 0,
       wingWidth: 0,
+      mode: 'none',
     };
   }
 
@@ -119,23 +173,41 @@ export function computeDioramaPlacement(
   const stripLeft = (viewportWidth - stripW) / 2;
   const wingWidth = stripLeft;
 
-  if (wingWidth < 168) {
+  if (viewportWidth >= 960 && wingWidth >= 168) {
+    const scale = Math.min(1.12, Math.max(0.68, wingWidth / 280));
+    const slot = options?.depthSlot ?? 0;
+    // Gentle vertical variation per unlocked depth so each new reel feels spatially distinct
+    const slotYOffsets = [0, -28, 18, -14];
+    const yOffset = slotYOffsets[Math.abs(slot) % slotYOffsets.length];
     return {
-      visible: false,
-      originX: 0,
-      originY: 0,
-      scale: 0,
+      visible: true,
+      originX: wingWidth * 0.5,
+      originY: Math.min(viewportHeight - 135, Math.max(260, viewportHeight * 0.67 + yOffset)),
+      scale,
       wingWidth,
+      mode: 'wing',
     };
   }
 
-  const scale = Math.min(1.12, Math.max(0.68, wingWidth / 280));
+  if (options?.allowBottomStage && viewportWidth >= 340 && viewportHeight >= 640) {
+    const scale = Math.min(0.76, Math.max(0.54, viewportWidth / 540));
+    return {
+      visible: true,
+      originX: viewportWidth * 0.5,
+      originY: Math.min(viewportHeight - 108, Math.max(540, viewportHeight * 0.78)),
+      scale,
+      wingWidth,
+      mode: 'bottom',
+    };
+  }
+
   return {
-    visible: true,
-    originX: wingWidth * 0.5,
-    originY: Math.min(viewportHeight - 135, Math.max(280, viewportHeight * 0.67)),
-    scale,
+    visible: false,
+    originX: 0,
+    originY: 0,
+    scale: 0,
     wingWidth,
+    mode: 'none',
   };
 }
 

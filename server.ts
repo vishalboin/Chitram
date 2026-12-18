@@ -4,8 +4,59 @@ import express from 'express';
 import { WebSocketServer } from 'ws';
 import { PartyRoomManager } from './src/server/partyRoomManager';
 
-const PORT = Number(process.env.PORT) || 3000;
+function readCliFlag(flag: string): string | undefined {
+  const idx = process.argv.indexOf(flag);
+  if (idx !== -1 && idx + 1 < process.argv.length) {
+    return process.argv[idx + 1];
+  }
+  const eqPrefix = `${flag}=`;
+  const eqArg = process.argv.find((a) => a.startsWith(eqPrefix));
+  return eqArg ? eqArg.slice(eqPrefix.length) : undefined;
+}
+
+const PORT = Number(readCliFlag('--port')) || Number(process.env.PORT) || 3000;
+const HOST = readCliFlag('--host') || process.env.HOST || '0.0.0.0';
 const IS_PROD = process.env.NODE_ENV === 'production';
+const DISABLE_HMR = process.env.DISABLE_HMR === 'true';
+
+const NO_HMR_VITE_CLIENT = `
+const sheetsMap = new Map();
+export function updateStyle(id, content) {
+  let style = sheetsMap.get(id);
+  if (!style) {
+    style = document.createElement('style');
+    style.setAttribute('type', 'text/css');
+    style.setAttribute('data-vite-dev-id', id);
+    style.textContent = content;
+    document.head.appendChild(style);
+    sheetsMap.set(id, style);
+  } else {
+    style.textContent = content;
+  }
+}
+export function removeStyle(id) {
+  const style = sheetsMap.get(id);
+  if (style) {
+    style.remove();
+    sheetsMap.delete(id);
+  }
+}
+export function createHotContext() {
+  return {
+    accept() {},
+    acceptExports() {},
+    dispose() {},
+    prune() {},
+    invalidate() {},
+    on() {},
+    off() {},
+    send() {},
+    data: {},
+  };
+}
+export function injectQuery(url) { return url; }
+export class ErrorOverlay {}
+`;
 
 async function startServer() {
   const app = express();
@@ -89,16 +140,29 @@ async function startServer() {
       res.sendFile(path.join(distDir, 'index.html'));
     });
   } else {
+    if (DISABLE_HMR) {
+      app.get('/@vite/client', (_req, res) => {
+        res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache');
+        res.send(NO_HMR_VITE_CLIENT);
+      });
+    }
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        allowedHosts: true,
+        hmr: !DISABLE_HMR,
+        ws: DISABLE_HMR ? (false as const) : undefined,
+        watch: DISABLE_HMR ? null : undefined,
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
   }
 
-  server.listen(PORT, '0.0.0.0', () => {
-    console.log(`CHITRAM server listening on http://0.0.0.0:${PORT}`);
+  server.listen(PORT, HOST, () => {
+    console.log(`CHITRAM server listening on http://${HOST}:${PORT}`);
   });
 }
 

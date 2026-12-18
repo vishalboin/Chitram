@@ -1,5 +1,50 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { User } from 'firebase/auth';
+import {
+  collection,
+  doc,
+  getDocs,
+  limit,
+  onSnapshot,
+  query,
+  runTransaction,
+  serverTimestamp,
+  where,
+} from 'firebase/firestore';
+import {
+  OperationType,
+  db,
+  handleFirestoreError,
+  signInWithGoogle,
+  signOutFirebase,
+  subscribeToAuth,
+} from '../firebase';
+import {
+  FirestorePartyRoomDoc,
+  applyAddBot,
+  applyAdvancePopFreeze,
+  applyFuseMeltdown,
+  applyJoinRoom,
+  applyLeaveRoom,
+  applyLoadNextPrompt,
+  applyRemoveBot,
+  applyStartOrRematch,
+  applyTurnSubmission,
+  buildInitialRoomDoc,
+  toClientRoomState,
+  toPublicRoomSummary,
+} from '../engine/firebasePartyLogic';
 import { LocalPartySession } from '../engine/localPartySession';
+import {
+  generateRoomCode,
+  getNextAlivePlayerId,
+  pickBotAnswer,
+  rollFuseDurationMs,
+  sanitizeRoomCode,
+} from '../engine/partyEngine';
+import { normalizeTeluguPhonetic } from '../engine/phonetic';
+import { buildRoundFromQuestion, getPartyReadyQuestions, getQuestionBank } from '../engine/questionBank';
+import { RoundPrompt } from '../types/game';
 import {
   ClientToServerMessage,
   PartyRoomState,
@@ -7,49 +52,111 @@ import {
   ServerToClientMessage,
 } from '../types/party';
 
-export type PartyTransportState = 'connecting' | 'ws' | 'http' | 'offline';
+export type PartyTransportState = 'connecting' | 'firebase' | 'auth-required' | 'offline';
+
+let cachedPartyPool: ReturnType<typeof getPartyReadyQuestions> | null = null;
+function getPartyPool() {
+  if (!cachedPartyPool) {
+    cachedPartyPool = getPartyReadyQuestions(25);
+  }
+  return cachedPartyPool;
+}
+
+const hydratedPromptCache = new Map<string, RoundPrompt>();
+
+function hydratePromptByKey(promptKey: string, roundNumber: number): RoundPrompt | null {
+  const cacheKey = `${promptKey}:${roundNumber}`;
+  const cached = hydratedPromptCache.get(cacheKey);
+  if (cached) return cached;
+
+  const entry = getQuestionBank().find((q) => q.key === promptKey);
+  if (!entry) return null;
+  const built = buildRoundFromQuestion(entry, roundNumber);
+  if (built) {
+    if (hydratedPromptCache.size > 40) {
+      hydratedPromptCache.clear();
+    }
+    hydratedPromptCache.set(cacheKey, built);
+  }
+  return built;
+}
+
+function pickRandomPartyPrompt(
+  usedPromptKeys: string[],
+  nextRoundNumber: number
+): { roundPrompt: RoundPrompt; promptKey: string } {
+  const pool = getPartyPool();
+  const usedSet = new Set(usedPromptKeys);
+  let candidates = pool.filter((item) => !usedSet.has(item.entry.key));
+  if (candidates.length === 0) {
+    candidates = pool;
+  }
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const picked = candidates[Math.floor(Math.random() * candidates.length)];
+    if (!picked) break;
+    const roundPrompt = buildRoundFromQuestion(picked.entry, nextRoundNumber);
+    if (roundPrompt) {
+      return { roundPrompt, promptKey: picked.entry.key };
+    }
+  }
+  const fallback = pool[0];
+  return {
+    roundPrompt: buildRoundFromQuestion(fallback.entry, nextRoundNumber)!,
+    promptKey: fallback.entry.key,
+  };
+}
+
+function isPermissionDeniedError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  const msg = err.message.toLowerCase();
+  return msg.includes('missing or insufficient permissions') || msg.includes('permission-denied');
+}
 
 export function usePartySocket() {
-  const wsRef = useRef<WebSocket | null>(null);
-  const reconnectTimerRef = useRef<number | null>(null);
-  const fallbackTimerRef = useRef<number | null>(null);
-  const httpAbortRef = useRef<AbortController | null>(null);
-  const httpClientIdRef = useRef<string | null>(null);
   const localSessionRef = useRef<LocalPartySession | null>(null);
+  const activeRoomCodeRef = useRef<string | null>(null);
+  const roomDocRef = useRef<FirestorePartyRoomDoc | null>(null);
+  const hostActionInFlightRef = useRef(false);
   const unmountedRef = useRef(false);
-  const transportRef = useRef<PartyTransportState>('connecting');
 
-  const [transport, setTransport] = useState<PartyTransportState>('connecting');
-  const [myPlayerId, setMyPlayerId] = useState<string | null>(null);
-  const [roomState, setRoomState] = useState<PartyRoomState | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [authUser, setAuthUser] = useState<User | null>(null);
+  const [signingIn, setSigningIn] = useState(false);
+  const [activeRoomCode, setActiveRoomCode] = useState<string | null>(null);
+  const [remoteRoomDoc, setRemoteRoomDoc] = useState<FirestorePartyRoomDoc | null>(null);
+  const [localRoomState, setLocalRoomState] = useState<PartyRoomState | null>(null);
+  const [localPlayerId, setLocalPlayerId] = useState<string | null>(null);
+  const [localTyping, setLocalTyping] = useState<{ playerId: string; text: string } | null>(null);
+  const [uiNowMs, setUiNowMs] = useState<number>(() => Date.now());
   const [publicRooms, setPublicRooms] = useState<PublicRoomSummary[]>([]);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [fatalError, setFatalError] = useState<Error | null>(null);
   const [rejection, setRejection] = useState<{
     key: number;
     reason: string;
     isTrap: boolean;
   } | null>(null);
 
-  const connected = transport === 'ws' || transport === 'http';
+  if (fatalError) {
+    throw fatalError;
+  }
 
-  const setTransportSync = useCallback((next: PartyTransportState) => {
-    transportRef.current = next;
-    if (!unmountedRef.current) {
-      setTransport(next);
-    }
-  }, []);
+  const isVerifiedUser = Boolean(authUser && authUser.emailVerified);
+  const transport: PartyTransportState = !authReady
+    ? 'connecting'
+    : isVerifiedUser
+    ? 'firebase'
+    : 'auth-required';
+  const connected = transport === 'firebase';
 
-  const handleServerMessage = useCallback((msg: ServerToClientMessage) => {
+  const handleLocalMessage = useCallback((msg: ServerToClientMessage) => {
     if (unmountedRef.current) return;
     switch (msg.type) {
       case 'session:welcome':
-        setMyPlayerId(msg.playerId);
-        break;
-      case 'rooms:list':
-        setPublicRooms(msg.rooms);
+        setLocalPlayerId(msg.playerId);
         break;
       case 'room:state':
-        setRoomState(msg.state);
+        setLocalRoomState(msg.state);
         setErrorMessage(null);
         break;
       case 'room:error':
@@ -65,233 +172,306 @@ export function usePartySocket() {
     }
   }, []);
 
-  const clearTimers = useCallback(() => {
-    if (reconnectTimerRef.current !== null) {
-      window.clearTimeout(reconnectTimerRef.current);
-      reconnectTimerRef.current = null;
-    }
-    if (fallbackTimerRef.current !== null) {
-      window.clearTimeout(fallbackTimerRef.current);
-      fallbackTimerRef.current = null;
-    }
-  }, []);
-
-  const stopHttpTransport = useCallback(() => {
-    httpAbortRef.current?.abort();
-    httpAbortRef.current = null;
-    httpClientIdRef.current = null;
-  }, []);
-
-  const startHttpTransport = useCallback(async () => {
-    if (unmountedRef.current) return;
-    if (transportRef.current === 'ws' || transportRef.current === 'http') return;
-    if (httpAbortRef.current) return;
-
-    const ac = new AbortController();
-    httpAbortRef.current = ac;
-
-    try {
-      const res = await fetch('/api/party/session', {
-        method: 'POST',
-        credentials: 'same-origin',
-        cache: 'no-store',
-        signal: ac.signal,
-      });
-      if (!res.ok) {
-        throw new Error(`HTTP session failed (${res.status})`);
-      }
-      const data = (await res.json()) as {
-        clientId?: string;
-        events?: ServerToClientMessage[];
-      };
-      if (unmountedRef.current || ac.signal.aborted) return;
-      if (!data.clientId) {
-        throw new Error('Missing clientId');
-      }
-
-      // Close stale connecting WebSocket if HTTP fallback won the race
-      if (wsRef.current && wsRef.current.readyState !== 1) {
-        try {
-          wsRef.current.onopen = null;
-          wsRef.current.onmessage = null;
-          wsRef.current.onerror = null;
-          wsRef.current.onclose = null;
-          wsRef.current.close();
-        } catch {
-          // ignore
-        }
-        wsRef.current = null;
-      }
-
-      httpClientIdRef.current = data.clientId;
-      setTransportSync('http');
-      setErrorMessage(null);
-      if (Array.isArray(data.events)) {
-        for (const ev of data.events) {
-          handleServerMessage(ev);
-        }
-      }
-
-      let failures = 0;
-      while (!unmountedRef.current && !ac.signal.aborted && httpClientIdRef.current) {
-        try {
-          const cid = httpClientIdRef.current;
-          const pollRes = await fetch(
-            `/api/party/poll?clientId=${encodeURIComponent(cid)}`,
-            {
-              credentials: 'same-origin',
-              cache: 'no-store',
-              signal: ac.signal,
-            }
-          );
-
-          if (pollRes.status === 404) {
-            // Re-establish HTTP session seamlessly
-            httpClientIdRef.current = null;
-            httpAbortRef.current = null;
-            setTransportSync('connecting');
-            void startHttpTransport();
-            return;
-          }
-          if (!pollRes.ok) {
-            throw new Error(`Poll failed (${pollRes.status})`);
-          }
-
-          failures = 0;
-          const pollData = (await pollRes.json()) as { events?: ServerToClientMessage[] };
-          if (Array.isArray(pollData.events)) {
-            for (const ev of pollData.events) {
-              handleServerMessage(ev);
-            }
-          }
-        } catch (err) {
-          if (ac.signal.aborted || unmountedRef.current) return;
-          failures += 1;
-          if (failures >= 3) {
-            setTransportSync('offline');
-          }
-          await new Promise((r) => window.setTimeout(r, Math.min(2500, 500 * failures)));
-        }
-      }
-    } catch {
-      if (ac.signal.aborted || unmountedRef.current) return;
-      httpAbortRef.current = null;
-      httpClientIdRef.current = null;
-      setTransportSync('offline');
-      reconnectTimerRef.current = window.setTimeout(() => {
-        if (!unmountedRef.current && transportRef.current === 'offline') {
-          void startHttpTransport();
-        }
-      }, 2500);
-    }
-  }, [handleServerMessage, setTransportSync]);
-
-  const connectWebSocket = useCallback(() => {
-    if (typeof window === 'undefined' || unmountedRef.current) return;
-    if (transportRef.current === 'http') return;
-    if (wsRef.current && wsRef.current.readyState <= 1) return;
-
-    clearTimers();
-
-    // If WebSocket handshake stalls (e.g. strict iframe/proxy/Safari), fall back fast to HTTP long-poll
-    fallbackTimerRef.current = window.setTimeout(() => {
-      if (!unmountedRef.current && transportRef.current !== 'ws') {
-        void startHttpTransport();
-      }
-    }, 700);
-
-    try {
-      const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const ws = new WebSocket(`${proto}//${window.location.host}/ws/party`);
-      wsRef.current = ws;
-
-      ws.onopen = () => {
-        if (unmountedRef.current) {
-          ws.close();
-          return;
-        }
-        clearTimers();
-        stopHttpTransport();
-        setTransportSync('ws');
-        setErrorMessage(null);
-      };
-
-      ws.onmessage = (ev) => {
-        let msg: ServerToClientMessage;
-        try {
-          msg = JSON.parse(String(ev.data)) as ServerToClientMessage;
-        } catch {
-          return;
-        }
-        handleServerMessage(msg);
-      };
-
-      ws.onerror = () => {
-        // Immediate fallback if WS fails during initial handshake
-        if (transportRef.current !== 'ws' && !unmountedRef.current) {
-          clearTimers();
-          void startHttpTransport();
-        }
-      };
-
-      ws.onclose = () => {
-        wsRef.current = null;
-        if (unmountedRef.current) return;
-        const wasWs = transportRef.current === 'ws';
-        if (wasWs) {
-          setTransportSync('connecting');
-          reconnectTimerRef.current = window.setTimeout(() => {
-            void startHttpTransport();
-          }, 300);
-        } else {
-          clearTimers();
-          void startHttpTransport();
-        }
-      };
-    } catch {
-      clearTimers();
-      void startHttpTransport();
-    }
-  }, [clearTimers, handleServerMessage, setTransportSync, startHttpTransport, stopHttpTransport]);
-
+  // Track Firebase Auth state
   useEffect(() => {
     unmountedRef.current = false;
-    connectWebSocket();
-
+    const unsubscribe = subscribeToAuth((user) => {
+      if (unmountedRef.current) return;
+      setAuthUser(user);
+      setAuthReady(true);
+      if (!user) {
+        setActiveRoomCode(null);
+        activeRoomCodeRef.current = null;
+        setRemoteRoomDoc(null);
+        roomDocRef.current = null;
+        setPublicRooms([]);
+      }
+    });
     return () => {
       unmountedRef.current = true;
-      clearTimers();
-      if (httpClientIdRef.current && typeof navigator !== 'undefined' && navigator.sendBeacon) {
-        try {
-          const blob = new Blob(
-            [JSON.stringify({ clientId: httpClientIdRef.current })],
-            { type: 'application/json' }
-          );
-          navigator.sendBeacon('/api/party/leave', blob);
-        } catch {
-          // ignore
-        }
-      }
-      stopHttpTransport();
-      if (wsRef.current) {
-        try {
-          wsRef.current.close();
-        } catch {
-          // ignore
-        }
-        wsRef.current = null;
-      }
+      unsubscribe();
       localSessionRef.current?.dispose();
       localSessionRef.current = null;
     };
-  }, [clearTimers, connectWebSocket, stopHttpTransport]);
+  }, []);
+
+  // Live subscription to active public waiting rooms (ONLY when signed in and in lobby)
+  useEffect(() => {
+    if (!authReady || !isVerifiedUser || activeRoomCode || localRoomState) {
+      return;
+    }
+
+    const q = query(
+      collection(db, 'partyRooms'),
+      where('status', '==', 'active'),
+      where('isPublic', '==', true),
+      where('phase', '==', 'waiting'),
+      limit(20)
+    );
+
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        if (unmountedRef.current) return;
+        const docs: FirestorePartyRoomDoc[] = [];
+        snapshot.forEach((docSnap) => {
+          docs.push(docSnap.data() as FirestorePartyRoomDoc);
+        });
+        docs.sort((a, b) => (b.updatedAtMs ?? 0) - (a.updatedAtMs ?? 0));
+        setPublicRooms(docs.map(toPublicRoomSummary));
+      },
+      (error) => {
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'partyRooms');
+        } catch (wrapped) {
+          if (isPermissionDeniedError(error)) {
+            setFatalError(wrapped as Error);
+          } else {
+            setErrorMessage('Could not load public rooms. Check your connection.');
+          }
+        }
+      }
+    );
+
+    return () => unsubscribe();
+  }, [authReady, isVerifiedUser, activeRoomCode, localRoomState]);
+
+  // Live subscription to active room document
+  useEffect(() => {
+    if (!authReady || !isVerifiedUser || !activeRoomCode) {
+      return;
+    }
+
+    const roomPath = `partyRooms/${activeRoomCode}`;
+    const roomRef = doc(db, 'partyRooms', activeRoomCode);
+    const unsubscribe = onSnapshot(
+      roomRef,
+      (snap) => {
+        if (unmountedRef.current) return;
+        if (!snap.exists()) {
+          setActiveRoomCode(null);
+          activeRoomCodeRef.current = null;
+          setRemoteRoomDoc(null);
+          roomDocRef.current = null;
+          setErrorMessage('Room was closed.');
+          return;
+        }
+        const data = snap.data() as FirestorePartyRoomDoc;
+        if (data.status === 'closed' || (authUser && !data.memberUids.includes(authUser.uid))) {
+          setActiveRoomCode(null);
+          activeRoomCodeRef.current = null;
+          setRemoteRoomDoc(null);
+          roomDocRef.current = null;
+          return;
+        }
+        roomDocRef.current = data;
+        setRemoteRoomDoc(data);
+        setUiNowMs(Date.now());
+        setErrorMessage(null);
+      },
+      (error) => {
+        try {
+          handleFirestoreError(error, OperationType.GET, roomPath);
+        } catch (wrapped) {
+          if (isPermissionDeniedError(error)) {
+            setFatalError(wrapped as Error);
+          } else {
+            setErrorMessage('Lost sync with live room.');
+          }
+        }
+      }
+    );
+
+    return () => unsubscribe();
+  }, [authReady, isVerifiedUser, activeRoomCode, authUser]);
+
+  // Helper to run an authoritative host transition safely inside a Firestore transaction
+  const runHostTransaction = useCallback(
+    async (
+      code: string,
+      mutator: (current: FirestorePartyRoomDoc, nowMs: number) => Record<string, unknown> | null
+    ) => {
+      if (!authUser || hostActionInFlightRef.current) return;
+      hostActionInFlightRef.current = true;
+      const roomPath = `partyRooms/${code}`;
+      const roomRef = doc(db, 'partyRooms', code);
+      try {
+        await runTransaction(db, async (tx) => {
+          const snap = await tx.get(roomRef);
+          if (!snap.exists()) return;
+          const current = snap.data() as FirestorePartyRoomDoc;
+          if (current.status !== 'active' || current.hostId !== authUser.uid) return;
+          const patch = mutator(current, Date.now());
+          if (!patch) return;
+          tx.update(roomRef, { ...patch, updatedAt: serverTimestamp() });
+        });
+      } catch (error) {
+        try {
+          handleFirestoreError(error, OperationType.UPDATE, roomPath);
+        } catch (wrapped) {
+          if (isPermissionDeniedError(error)) {
+            setFatalError(wrapped as Error);
+          }
+        }
+      } finally {
+        hostActionInFlightRef.current = false;
+      }
+    },
+    [authUser]
+  );
+
+  // Local 150ms UI ticker (smooth escalation bar locally + host-driven phase transitions)
+  useEffect(() => {
+    if (!activeRoomCode || !authUser) return;
+
+    const timer = window.setInterval(() => {
+      const current = roomDocRef.current;
+      if (!current || current.status !== 'active') return;
+      const now = Date.now();
+      setUiNowMs(now);
+
+      if (current.hostId !== authUser.uid || hostActionInFlightRef.current) {
+        return;
+      }
+
+      if (current.phase === 'countdown' && current.countdownEndsAtMs && now >= current.countdownEndsAtMs) {
+        const picked = pickRandomPartyPrompt(current.usedPromptKeys, current.roundNumber + 1);
+        const fuseMs = rollFuseDurationMs(current.settings);
+        void runHostTransaction(current.code, (latest, txNow) => {
+          if (latest.phase !== 'countdown') return null;
+          const res = applyLoadNextPrompt(latest, {
+            hostUid: authUser.uid,
+            roundPrompt: picked.roundPrompt,
+            promptKey: picked.promptKey,
+            fuseMs,
+            nowMs: txNow,
+          });
+          return res.ok ? res.patch : null;
+        });
+        return;
+      }
+
+      if (current.phase === 'playing' && current.fuseEndsAtMs && now >= current.fuseEndsAtMs) {
+        const roundPrompt = current.prompt
+          ? hydratePromptByKey(current.prompt.key, current.roundNumber)
+          : null;
+        void runHostTransaction(current.code, (latest, txNow) => {
+          if (latest.phase !== 'playing' || !latest.fuseEndsAtMs || txNow < latest.fuseEndsAtMs) {
+            return null;
+          }
+          const res = applyFuseMeltdown(latest, {
+            hostUid: authUser.uid,
+            roundPrompt,
+            nowMs: txNow,
+          });
+          return res.ok ? res.patch : null;
+        });
+        return;
+      }
+
+      if (current.phase === 'pop_freeze' && current.phaseEndsAtMs && now >= current.phaseEndsAtMs) {
+        void runHostTransaction(current.code, (latest, txNow) => {
+          if (latest.phase !== 'pop_freeze' || !latest.phaseEndsAtMs || txNow < latest.phaseEndsAtMs) {
+            return null;
+          }
+          const res = applyAdvancePopFreeze(latest, {
+            hostUid: authUser.uid,
+            nowMs: txNow,
+          });
+          return res.ok ? res.patch : null;
+        });
+        return;
+      }
+
+      if (current.phase === 'prompt_swap' && current.phaseEndsAtMs && now >= current.phaseEndsAtMs) {
+        const picked = pickRandomPartyPrompt(current.usedPromptKeys, current.roundNumber + 1);
+        const fuseMs = rollFuseDurationMs(current.settings);
+        void runHostTransaction(current.code, (latest, txNow) => {
+          if (latest.phase !== 'prompt_swap' || !latest.phaseEndsAtMs || txNow < latest.phaseEndsAtMs) {
+            return null;
+          }
+          const nextHolder =
+            latest.promptSwapReason === 'rally' && latest.holderId
+              ? latest.holderId
+              : getNextAlivePlayerId(latest.players, latest.holderId);
+          const res = applyLoadNextPrompt(latest, {
+            hostUid: authUser.uid,
+            roundPrompt: picked.roundPrompt,
+            promptKey: picked.promptKey,
+            fuseMs,
+            nextHolderOverride: nextHolder,
+            nowMs: txNow,
+          });
+          return res.ok ? res.patch : null;
+        });
+      }
+    }, 150);
+
+    return () => window.clearInterval(timer);
+  }, [activeRoomCode, authUser, runHostTransaction]);
+
+  // Host-side bot turn scheduler (single discrete write per bot turn — zero keystroke writes)
+  useEffect(() => {
+    const current = remoteRoomDoc;
+    if (!current || !authUser || current.status !== 'active') return;
+    if (current.hostId !== authUser.uid || current.phase !== 'playing') return;
+    if (!current.holderId || !current.prompt || !current.fuseEndsAtMs) return;
+
+    const holder = current.players.find((p) => p.id === current.holderId);
+    if (!holder || !holder.isBot || holder.lives <= 0) return;
+
+    const roundPrompt = hydratePromptByKey(current.prompt.key, current.roundNumber);
+    if (!roundPrompt) return;
+
+    const usedKeys = new Set(current.usedAnswers.map((a) => normalizeTeluguPhonetic(a)));
+    const answer = pickBotAnswer(roundPrompt, usedKeys);
+    const remainingMs = Math.max(700, current.fuseEndsAtMs - Date.now());
+    const botPanics = !answer || (remainingMs < 2400 && Math.random() < 0.45);
+    if (botPanics || !answer) return;
+
+    const delayMs = Math.min(remainingMs * 0.65, 1600 + Math.random() * 1600);
+    const expectedHolderId = holder.id;
+    const expectedPassCount = current.passCountInPrompt;
+    const expectedRound = current.roundNumber;
+
+    const timer = window.setTimeout(() => {
+      void runHostTransaction(current.code, (latest, txNow) => {
+        if (
+          latest.phase !== 'playing' ||
+          latest.holderId !== expectedHolderId ||
+          latest.passCountInPrompt !== expectedPassCount ||
+          latest.roundNumber !== expectedRound
+        ) {
+          return null;
+        }
+        const turn = applyTurnSubmission(latest, {
+          actorId: expectedHolderId,
+          rawInput: answer,
+          roundPrompt,
+          nowMs: txNow,
+        });
+        return turn.accepted ? turn.patch : null;
+      });
+    }, delayMs);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    remoteRoomDoc?.code,
+    remoteRoomDoc?.phase,
+    remoteRoomDoc?.holderId,
+    remoteRoomDoc?.passCountInPrompt,
+    remoteRoomDoc?.roundNumber,
+    remoteRoomDoc?.hostId,
+    authUser,
+    runHostTransaction,
+  ]);
 
   const startLocalBotsMatch = useCallback(
     (msg: Extract<ClientToServerMessage, { type: 'room:quickplay' }>) => {
       localSessionRef.current?.dispose();
-      const session = new LocalPartySession(handleServerMessage);
+      const session = new LocalPartySession(handleLocalMessage);
       localSessionRef.current = session;
-      setMyPlayerId(session.playerId);
+      setLocalPlayerId(session.playerId);
       setErrorMessage(null);
       session.startBotsMatch({
         playerName: msg.playerName,
@@ -300,17 +480,337 @@ export function usePartySocket() {
         propTheme: msg.propTheme,
       });
     },
-    [handleServerMessage]
+    [handleLocalMessage]
   );
+
+  const createFirebaseRoom = useCallback(
+    async (msg: Extract<ClientToServerMessage, { type: 'room:create' }>) => {
+      if (!authUser || !authUser.emailVerified) {
+        setErrorMessage('Sign in with Google first to host a live room.');
+        return;
+      }
+      setErrorMessage(null);
+
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const code = generateRoomCode(new Set());
+        const roomPath = `partyRooms/${code}`;
+        const roomRef = doc(db, 'partyRooms', code);
+        try {
+          const created = await runTransaction(db, async (tx) => {
+            const snap = await tx.get(roomRef);
+            if (snap.exists()) return false;
+            const payload = buildInitialRoomDoc({
+              code,
+              hostUid: authUser.uid,
+              playerName: msg.playerName,
+              avatarId: msg.avatarId,
+              settings: msg.settings,
+              nowMs: Date.now(),
+            });
+            tx.set(roomRef, {
+              ...payload,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+            return true;
+          });
+          if (created) {
+            activeRoomCodeRef.current = code;
+            setActiveRoomCode(code);
+            return;
+          }
+        } catch (error) {
+          try {
+            handleFirestoreError(error, OperationType.CREATE, roomPath);
+          } catch (wrapped) {
+            if (isPermissionDeniedError(error)) {
+              setFatalError(wrapped as Error);
+              return;
+            }
+            setErrorMessage('Could not create live room. Please try again.');
+            return;
+          }
+        }
+      }
+      setErrorMessage('Could not allocate a room code. Please retry.');
+    },
+    [authUser]
+  );
+
+  const joinFirebaseRoom = useCallback(
+    async (msg: Extract<ClientToServerMessage, { type: 'room:join' }>) => {
+      if (!authUser || !authUser.emailVerified) {
+        setErrorMessage('Sign in with Google first to join a live room.');
+        return;
+      }
+      const code = sanitizeRoomCode(msg.code);
+      if (code.length !== 4) {
+        setErrorMessage('Enter a valid 4-character room code.');
+        return;
+      }
+      setErrorMessage(null);
+      const roomPath = `partyRooms/${code}`;
+      const roomRef = doc(db, 'partyRooms', code);
+
+      try {
+        let rejectReason: string | null = null;
+        await runTransaction(db, async (tx) => {
+          const snap = await tx.get(roomRef);
+          if (!snap.exists()) {
+            rejectReason = `Room ${code} not found.`;
+            return;
+          }
+          const current = snap.data() as FirestorePartyRoomDoc;
+          if (current.memberUids.includes(authUser.uid) && current.status === 'active') {
+            return;
+          }
+          const res = applyJoinRoom(current, {
+            uid: authUser.uid,
+            playerName: msg.playerName,
+            avatarId: msg.avatarId,
+            nowMs: Date.now(),
+          });
+          if (!res.ok) {
+            rejectReason = res.error;
+            return;
+          }
+          tx.update(roomRef, { ...res.patch, updatedAt: serverTimestamp() });
+        });
+
+        if (rejectReason) {
+          setErrorMessage(rejectReason);
+          return;
+        }
+        activeRoomCodeRef.current = code;
+        setActiveRoomCode(code);
+      } catch (error) {
+        try {
+          handleFirestoreError(error, OperationType.UPDATE, roomPath);
+        } catch (wrapped) {
+          if (isPermissionDeniedError(error)) {
+            setFatalError(wrapped as Error);
+            return;
+          }
+          setErrorMessage('Could not join room. Check the code and try again.');
+        }
+      }
+    },
+    [authUser]
+  );
+
+  const quickMatchFirebase = useCallback(
+    async (msg: Extract<ClientToServerMessage, { type: 'room:quickplay' }>) => {
+      if (!authUser || !authUser.emailVerified) {
+        setErrorMessage('Sign in with Google first for Quick Match.');
+        return;
+      }
+      setErrorMessage(null);
+
+      try {
+        const q = query(
+          collection(db, 'partyRooms'),
+          where('status', '==', 'active'),
+          where('isPublic', '==', true),
+          where('phase', '==', 'waiting'),
+          limit(15)
+        );
+        const snap = await getDocs(q);
+        const candidates: FirestorePartyRoomDoc[] = [];
+        snap.forEach((d) => {
+          const data = d.data() as FirestorePartyRoomDoc;
+          if (data.players.length < data.settings.maxPlayers && !data.memberUids.includes(authUser.uid)) {
+            candidates.push(data);
+          }
+        });
+        candidates.sort((a, b) => {
+          const aMatch = a.settings.maxPlayers === msg.maxPlayers ? 1 : 0;
+          const bMatch = b.settings.maxPlayers === msg.maxPlayers ? 1 : 0;
+          if (aMatch !== bMatch) return bMatch - aMatch;
+          return (b.updatedAtMs ?? 0) - (a.updatedAtMs ?? 0);
+        });
+
+        if (candidates.length > 0) {
+          await joinFirebaseRoom({
+            type: 'room:join',
+            code: candidates[0].code,
+            playerName: msg.playerName,
+            avatarId: msg.avatarId,
+          });
+          return;
+        }
+
+        // No open public room found — create one automatically so friends can join or start with bots!
+        await createFirebaseRoom({
+          type: 'room:create',
+          playerName: msg.playerName,
+          avatarId: msg.avatarId,
+          settings: {
+            maxPlayers: msg.maxPlayers,
+            isPrivate: false,
+            propTheme: msg.propTheme,
+            fillWithBots: true,
+          },
+        });
+      } catch (error) {
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'partyRooms');
+        } catch (wrapped) {
+          if (isPermissionDeniedError(error)) {
+            setFatalError(wrapped as Error);
+            return;
+          }
+          setErrorMessage('Quick Match failed. Please try again.');
+        }
+      }
+    },
+    [authUser, createFirebaseRoom, joinFirebaseRoom]
+  );
+
+  const leaveFirebaseRoom = useCallback(
+    async (codeOverride?: string) => {
+      const code = codeOverride ?? activeRoomCodeRef.current;
+      activeRoomCodeRef.current = null;
+      roomDocRef.current = null;
+      setActiveRoomCode(null);
+      setRemoteRoomDoc(null);
+      setLocalTyping(null);
+      setRejection(null);
+
+      if (!code || !authUser) return;
+      const roomPath = `partyRooms/${code}`;
+      const roomRef = doc(db, 'partyRooms', code);
+      try {
+        await runTransaction(db, async (tx) => {
+          const snap = await tx.get(roomRef);
+          if (!snap.exists()) return;
+          const current = snap.data() as FirestorePartyRoomDoc;
+          if (current.status !== 'active' || !current.memberUids.includes(authUser.uid)) return;
+          const res = applyLeaveRoom(current, {
+            uid: authUser.uid,
+            nowMs: Date.now(),
+          });
+          if (!res.ok) return;
+          tx.update(roomRef, { ...res.patch, updatedAt: serverTimestamp() });
+        });
+      } catch (error) {
+        try {
+          handleFirestoreError(error, OperationType.UPDATE, roomPath);
+        } catch {
+          // Non-fatal on leave
+        }
+      }
+    },
+    [authUser]
+  );
+
+  const submitFirebaseTurn = useCallback(
+    async (rawText: string) => {
+      const current = roomDocRef.current;
+      if (!current || !authUser || current.phase !== 'playing' || !current.prompt) return;
+      if (current.holderId !== authUser.uid) {
+        setRejection({ key: Date.now(), reason: 'Wait for the spotlight!', isTrap: false });
+        return;
+      }
+
+      const roundPrompt = hydratePromptByKey(current.prompt.key, current.roundNumber);
+      if (!roundPrompt) return;
+
+      // Validate locally FIRST so invalid/duplicate guesses never burn a Firestore write!
+      const localCheck = applyTurnSubmission(current, {
+        actorId: authUser.uid,
+        rawInput: rawText,
+        roundPrompt,
+        nowMs: Date.now(),
+      });
+      if (!localCheck.accepted) {
+        setRejection({
+          key: Date.now(),
+          reason: localCheck.reason,
+          isTrap: localCheck.isTrap,
+        });
+        return;
+      }
+
+      setLocalTyping(null);
+      const roomPath = `partyRooms/${current.code}`;
+      const roomRef = doc(db, 'partyRooms', current.code);
+      try {
+        const txRejection = await runTransaction(db, async (tx) => {
+          const snap = await tx.get(roomRef);
+          if (!snap.exists()) return null;
+          const latest = snap.data() as FirestorePartyRoomDoc;
+          if (latest.status !== 'active' || latest.phase !== 'playing' || latest.holderId !== authUser.uid) {
+            return null;
+          }
+          const latestPrompt = latest.prompt
+            ? hydratePromptByKey(latest.prompt.key, latest.roundNumber)
+            : null;
+          if (!latestPrompt) return null;
+
+          const turn = applyTurnSubmission(latest, {
+            actorId: authUser.uid,
+            rawInput: rawText,
+            roundPrompt: latestPrompt,
+            nowMs: Date.now(),
+          });
+          if (!turn.accepted) {
+            return { reason: turn.reason, isTrap: turn.isTrap };
+          }
+          tx.update(roomRef, { ...turn.patch, updatedAt: serverTimestamp() });
+          return null;
+        });
+        if (txRejection) {
+          setRejection({ key: Date.now(), reason: txRejection.reason, isTrap: txRejection.isTrap });
+        }
+      } catch (error) {
+        try {
+          handleFirestoreError(error, OperationType.UPDATE, roomPath);
+        } catch (wrapped) {
+          if (isPermissionDeniedError(error)) {
+            setFatalError(wrapped as Error);
+          } else {
+            setErrorMessage('Could not submit answer. Check your connection.');
+          }
+        }
+      }
+    },
+    [authUser]
+  );
+
+  const refreshPublicRooms = useCallback(async () => {
+    if (!authUser || !authUser.emailVerified) return;
+    try {
+      const q = query(
+        collection(db, 'partyRooms'),
+        where('status', '==', 'active'),
+        where('isPublic', '==', true),
+        where('phase', '==', 'waiting'),
+        limit(20)
+      );
+      const snap = await getDocs(q);
+      const docs: FirestorePartyRoomDoc[] = [];
+      snap.forEach((d) => docs.push(d.data() as FirestorePartyRoomDoc));
+      docs.sort((a, b) => (b.updatedAtMs ?? 0) - (a.updatedAtMs ?? 0));
+      setPublicRooms(docs.map(toPublicRoomSummary));
+    } catch (error) {
+      try {
+        handleFirestoreError(error, OperationType.LIST, 'partyRooms');
+      } catch (wrapped) {
+        if (isPermissionDeniedError(error)) {
+          setFatalError(wrapped as Error);
+        }
+      }
+    }
+  }, [authUser]);
 
   const send = useCallback(
     (msg: ClientToServerMessage) => {
-      // If a local-bots room is active, keep routing in-game messages locally
+      // Local Play vs Bots session takes priority when active
       if (localSessionRef.current) {
         if (msg.type === 'room:leave') {
           localSessionRef.current.dispose();
           localSessionRef.current = null;
-          setRoomState(null);
+          setLocalRoomState(null);
           return;
         }
         if (
@@ -323,65 +823,147 @@ export function usePartySocket() {
         }
       }
 
-      // Play vs Bots must ALWAYS launch cleanly even if server transport is offline/connecting
+      // Play vs Bots ALWAYS runs locally & instantaneously without requiring login or network
       if (msg.type === 'room:quickplay' && msg.soloWithBots) {
-        const wsOpen = transportRef.current === 'ws' && wsRef.current?.readyState === 1;
-        const httpReady = transportRef.current === 'http' && Boolean(httpClientIdRef.current);
-        if (!wsOpen && !httpReady) {
-          startLocalBotsMatch(msg);
-          return;
-        }
-      }
-
-      if (transportRef.current === 'ws' && wsRef.current && wsRef.current.readyState === 1) {
-        wsRef.current.send(JSON.stringify(msg));
+        startLocalBotsMatch(msg);
         return;
       }
 
-      if (transportRef.current === 'http' && httpClientIdRef.current) {
-        const clientId = httpClientIdRef.current;
-        void fetch('/api/party/message', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'same-origin',
-          cache: 'no-store',
-          body: JSON.stringify({ clientId, message: msg }),
-        })
-          .then(async (res) => {
-            if (res.status === 404) {
-              httpClientIdRef.current = null;
-              stopHttpTransport();
-              setTransportSync('connecting');
-              void startHttpTransport();
-              return;
-            }
-            if (!res.ok) return;
-            const data = (await res.json()) as { events?: ServerToClientMessage[] };
-            if (Array.isArray(data.events)) {
-              for (const ev of data.events) {
-                handleServerMessage(ev);
-              }
-            }
-          })
-          .catch(() => {
-            // Poll loop will detect disconnect / recover
+      switch (msg.type) {
+        case 'room:create':
+          void createFirebaseRoom(msg);
+          break;
+        case 'room:join':
+          void joinFirebaseRoom(msg);
+          break;
+        case 'room:quickplay':
+          void quickMatchFirebase(msg);
+          break;
+        case 'room:leave':
+          void leaveFirebaseRoom();
+          break;
+        case 'rooms:list':
+          void refreshPublicRooms();
+          break;
+        case 'game:typing':
+          // Keep typing preview strictly local in Firebase live rooms — ZERO keystroke writes!
+          if (authUser) {
+            setLocalTyping({ playerId: authUser.uid, text: msg.text.slice(0, 40) });
+          }
+          break;
+        case 'game:submit':
+          void submitFirebaseTurn(msg.text);
+          break;
+        case 'room:add-bot': {
+          const code = activeRoomCodeRef.current;
+          if (!code || !authUser) return;
+          void runHostTransaction(code, (latest, txNow) => {
+            const res = applyAddBot(latest, { hostUid: authUser.uid, nowMs: txNow });
+            return res.ok ? res.patch : null;
           });
+          break;
+        }
+        case 'room:remove-bot': {
+          const code = activeRoomCodeRef.current;
+          if (!code || !authUser) return;
+          void runHostTransaction(code, (latest, txNow) => {
+            const res = applyRemoveBot(latest, {
+              hostUid: authUser.uid,
+              botId: msg.botId,
+              nowMs: txNow,
+            });
+            return res.ok ? res.patch : null;
+          });
+          break;
+        }
+        case 'game:start':
+        case 'game:play-again': {
+          const code = activeRoomCodeRef.current;
+          if (!code || !authUser) return;
+          void runHostTransaction(code, (latest, txNow) => {
+            const res = applyStartOrRematch(latest, { hostUid: authUser.uid, nowMs: txNow });
+            return res.ok ? res.patch : null;
+          });
+          break;
+        }
       }
     },
-    [handleServerMessage, setTransportSync, startHttpTransport, startLocalBotsMatch, stopHttpTransport]
+    [
+      authUser,
+      createFirebaseRoom,
+      joinFirebaseRoom,
+      leaveFirebaseRoom,
+      quickMatchFirebase,
+      refreshPublicRooms,
+      runHostTransaction,
+      startLocalBotsMatch,
+      submitFirebaseTurn,
+    ]
   );
+
+  const handleSignIn = useCallback(async () => {
+    setSigningIn(true);
+    setErrorMessage(null);
+    try {
+      await signInWithGoogle();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!message.includes('popup-closed-by-user')) {
+        setErrorMessage('Google sign-in was blocked or cancelled. Please allow popups and try again.');
+      }
+    } finally {
+      setSigningIn(false);
+    }
+  }, []);
+
+  const handleSignOut = useCallback(async () => {
+    if (activeRoomCodeRef.current) {
+      await leaveFirebaseRoom(activeRoomCodeRef.current);
+    }
+    try {
+      await signOutFirebase();
+    } catch {
+      // ignore
+    }
+  }, [leaveFirebaseRoom]);
 
   const clearRoomState = useCallback(() => {
     localSessionRef.current?.dispose();
     localSessionRef.current = null;
-    setRoomState(null);
+    setLocalRoomState(null);
+    setActiveRoomCode(null);
+    activeRoomCodeRef.current = null;
+    setRemoteRoomDoc(null);
+    roomDocRef.current = null;
+    setLocalTyping(null);
     setRejection(null);
     setErrorMessage(null);
   }, []);
 
+  const roomState: PartyRoomState | null = useMemo(() => {
+    if (localRoomState) return localRoomState;
+    if (remoteRoomDoc) {
+      return toClientRoomState(remoteRoomDoc, uiNowMs, localTyping);
+    }
+    return null;
+  }, [localRoomState, remoteRoomDoc, uiNowMs, localTyping]);
+
+  const myPlayerId = localRoomState ? localPlayerId : authUser?.uid ?? null;
+
   return {
     connected,
     transport,
+    authReady,
+    authUser: authUser
+      ? {
+          uid: authUser.uid,
+          displayName: authUser.displayName,
+          photoURL: authUser.photoURL,
+        }
+      : null,
+    signingIn,
+    signIn: handleSignIn,
+    signOut: handleSignOut,
     myPlayerId,
     roomState,
     publicRooms,

@@ -1,0 +1,381 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Hardened Global Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidRoomCode(code) {
+      return code is string && code.size() == 4 && code.matches('^[A-Z2-9]{4}$');
+    }
+
+    function isValidOptionalId(val) {
+      return val == null || isValidId(val);
+    }
+
+    function isValidOptionalNumber(val) {
+      return val == null || val is int || val is float;
+    }
+
+    function isValidSettings(settings) {
+      return settings is map
+        && settings.keys().hasAll([
+          'startingLives', 'maxLives', 'meterTarget', 'fuseMinMs', 'fuseMaxMs',
+          'minTurnMs', 'maxPlayers', 'isPrivate', 'propTheme', 'fillWithBots'
+        ])
+        && settings.keys().hasOnly([
+          'startingLives', 'maxLives', 'meterTarget', 'fuseMinMs', 'fuseMaxMs',
+          'minTurnMs', 'maxPlayers', 'isPrivate', 'propTheme', 'fillWithBots'
+        ])
+        && settings.startingLives is int && settings.startingLives >= 1 && settings.startingLives <= 5
+        && settings.maxLives is int && settings.maxLives >= settings.startingLives && settings.maxLives <= 5
+        && settings.meterTarget is int && settings.meterTarget >= 300 && settings.meterTarget <= 1200
+        && settings.fuseMinMs is int && settings.fuseMinMs >= 8000 && settings.fuseMinMs <= 25000
+        && settings.fuseMaxMs is int && settings.fuseMaxMs >= settings.fuseMinMs + 2000 && settings.fuseMaxMs <= 40000
+        && settings.minTurnMs is int && settings.minTurnMs >= 4000 && settings.minTurnMs <= 12000
+        && settings.maxPlayers is int && settings.maxPlayers >= 2 && settings.maxPlayers <= 8
+        && settings.isPrivate is bool
+        && settings.propTheme == 'reel-burn'
+        && settings.fillWithBots is bool;
+    }
+
+    function isValidPrompt(prompt) {
+      return prompt == null || (
+        prompt is map
+        && prompt.keys().hasAll(['id', 'key', 'category', 'shortLabel', 'prompt', 'poolSize'])
+        && prompt.keys().hasOnly(['id', 'key', 'category', 'shortLabel', 'prompt', 'poolSize'])
+        && prompt.id is string && prompt.id.size() >= 1 && prompt.id.size() <= 100
+        && prompt.key is string && prompt.key.size() >= 1 && prompt.key.size() <= 80
+        && prompt.category is string && prompt.category.size() >= 1 && prompt.category.size() <= 60
+        && prompt.shortLabel is string && prompt.shortLabel.size() >= 1 && prompt.shortLabel.size() <= 80
+        && prompt.prompt is string && prompt.prompt.size() >= 1 && prompt.prompt.size() <= 240
+        && prompt.poolSize is int && prompt.poolSize >= 1 && prompt.poolSize <= 10000
+      );
+    }
+
+    function isValidLastPass(lastPass) {
+      return lastPass == null || (
+        lastPass is map
+        && lastPass.keys().hasAll([
+          'seq', 'fromPlayerId', 'toPlayerId', 'movieTitle', 'tier',
+          'meterGain', 'gainedLife', 'spinDir'
+        ])
+        && lastPass.keys().hasOnly([
+          'seq', 'fromPlayerId', 'toPlayerId', 'movieTitle', 'year', 'tier',
+          'meterGain', 'gainedLife', 'spinDir'
+        ])
+        && lastPass.seq is int && lastPass.seq >= 1 && lastPass.seq <= 100000
+        && isValidId(lastPass.fromPlayerId)
+        && isValidId(lastPass.toPlayerId)
+        && lastPass.movieTitle is string && lastPass.movieTitle.size() >= 1 && lastPass.movieTitle.size() <= 120
+        && (!('year' in lastPass) || lastPass.year == null || (lastPass.year is int && lastPass.year >= 1930 && lastPass.year <= 2035))
+        && lastPass.tier in ['routine', 'cinephile', 'cult', 'banisa']
+        && lastPass.meterGain is int && lastPass.meterGain >= 0 && lastPass.meterGain <= 1200
+        && lastPass.gainedLife is bool
+        && lastPass.spinDir in [-1, 1]
+      );
+    }
+
+    function isValidLastPop(lastPop) {
+      return lastPop == null || (
+        lastPop is map
+        && lastPop.keys().hasAll([
+          'seq', 'victimId', 'eliminated', 'propTheme', 'remainingLives', 'sampleAnswers'
+        ])
+        && lastPop.keys().hasOnly([
+          'seq', 'victimId', 'eliminated', 'propTheme', 'remainingLives', 'sampleAnswers'
+        ])
+        && lastPop.seq is int && lastPop.seq >= 1 && lastPop.seq <= 100000
+        && isValidId(lastPop.victimId)
+        && lastPop.eliminated is bool
+        && lastPop.propTheme == 'reel-burn'
+        && lastPop.remainingLives is int && lastPop.remainingLives >= 0 && lastPop.remainingLives <= 5
+        && lastPop.sampleAnswers is list && lastPop.sampleAnswers.size() <= 5
+        && (lastPop.sampleAnswers.size() == 0 || (lastPop.sampleAnswers[0] is string && lastPop.sampleAnswers[0].size() <= 120))
+      );
+    }
+
+    function isValidPlayerCallout(callout) {
+      return callout == null || (
+        callout is map
+        && callout.keys().hasAll(['id', 'text', 'kind'])
+        && callout.keys().hasOnly(['id', 'text', 'tier', 'kind'])
+        && callout.id is int && callout.id >= 0 && callout.id <= 100000
+        && callout.text is string && callout.text.size() >= 1 && callout.text.size() <= 160
+        && (!('tier' in callout) || callout.tier == null || callout.tier in ['routine', 'cinephile', 'cult', 'banisa', 'assam'])
+        && callout.kind in ['pass', 'error', 'gain-life', 'pop']
+      );
+    }
+
+    function isValidPlayerStats(stats) {
+      return stats is map
+        && stats.keys().hasAll(['passes', 'rarePasses', 'popsTaken'])
+        && stats.keys().hasOnly(['passes', 'rarePasses', 'popsTaken'])
+        && stats.passes is int && stats.passes >= 0 && stats.passes <= 10000
+        && stats.rarePasses is int && stats.rarePasses >= 0 && stats.rarePasses <= 10000
+        && stats.popsTaken is int && stats.popsTaken >= 0 && stats.popsTaken <= 10000;
+    }
+
+    function isValidPlayer(p) {
+      return p is map
+        && p.keys().hasAll([
+          'id', 'name', 'avatarId', 'seatIndex', 'lives', 'isBot',
+          'connected', 'isHost', 'meterTotal', 'meterSegs', 'liveTyping', 'stats'
+        ])
+        && p.keys().hasOnly([
+          'id', 'name', 'avatarId', 'seatIndex', 'lives', 'isBot',
+          'connected', 'isHost', 'meterTotal', 'meterSegs', 'liveTyping', 'lastCallout', 'stats'
+        ])
+        && isValidId(p.id)
+        && p.name is string && p.name.size() >= 2 && p.name.size() <= 24
+        && p.avatarId in [
+          'trailer-cut', 'morning-show', 'week-one', 'days-25',
+          'days-50', 'days-100', 'days-175', 'days-365'
+        ]
+        && p.seatIndex is int && p.seatIndex >= 0 && p.seatIndex < 8
+        && p.lives is int && p.lives >= 0 && p.lives <= 5
+        && p.isBot is bool
+        && p.connected is bool
+        && p.isHost is bool
+        && p.meterTotal is int && p.meterTotal >= 0 && p.meterTotal <= 1200
+        && p.meterSegs is list && p.meterSegs.size() <= 16
+        && (p.meterSegs.size() == 0 || p.meterSegs[0] is map)
+        && p.liveTyping is string && p.liveTyping.size() <= 40
+        && (!('lastCallout' in p) || isValidPlayerCallout(p.lastCallout))
+        && isValidPlayerStats(p.stats);
+    }
+
+    // Pillar 2: Complete Validation Blueprint (called on BOTH create and update)
+    function isValidPartyRoom(data, roomCode) {
+      return data.keys().hasAll([
+          'code', 'creatorId', 'hostId', 'status', 'isPublic', 'memberUids',
+          'phase', 'settings', 'players', 'prompt', 'usedAnswers', 'usedPromptKeys',
+          'holderId', 'holderSinceMs', 'fuseEndsAtMs', 'phaseEndsAtMs', 'countdownEndsAtMs',
+          'passCountInPrompt', 'promptPassCap', 'promptSwapReason', 'roundNumber', 'matchNumber',
+          'winnerId', 'lastPass', 'lastPop', 'calloutSeq', 'passSeq', 'popSeq',
+          'updatedAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'code', 'creatorId', 'hostId', 'status', 'isPublic', 'memberUids',
+          'phase', 'settings', 'players', 'prompt', 'usedAnswers', 'usedPromptKeys',
+          'holderId', 'holderSinceMs', 'fuseEndsAtMs', 'phaseEndsAtMs', 'countdownEndsAtMs',
+          'passCountInPrompt', 'promptPassCap', 'promptSwapReason', 'roundNumber', 'matchNumber',
+          'winnerId', 'lastPass', 'lastPop', 'calloutSeq', 'passSeq', 'popSeq',
+          'updatedAtMs', 'createdAt', 'updatedAt'
+        ])
+        && isValidRoomCode(data.code)
+        && data.code == roomCode
+        && isValidId(data.creatorId)
+        && isValidId(data.hostId)
+        && data.status in ['active', 'closed']
+        && data.isPublic is bool
+        && (data.status == 'closed' ? data.isPublic == false : data.isPublic == !data.settings.isPrivate)
+        && data.memberUids is list
+        && data.memberUids.size() <= 8
+        && (data.status == 'closed'
+          ? (data.memberUids.size() == 0 || (data.memberUids[0] is string && isValidId(data.memberUids[0])))
+          : (data.memberUids.size() >= 1 && data.memberUids[0] is string && isValidId(data.memberUids[0]) && data.hostId in data.memberUids))
+        && data.phase in ['waiting', 'countdown', 'playing', 'pop_freeze', 'prompt_swap', 'ended']
+        && isValidSettings(data.settings)
+        && data.players is list
+        && data.players.size() >= 1 && data.players.size() <= data.settings.maxPlayers
+        && isValidPlayer(data.players[0])
+        && isValidPlayer(data.players[data.players.size() - 1])
+        && isValidPrompt(data.prompt)
+        && data.usedAnswers is list && data.usedAnswers.size() <= 60
+        && (data.usedAnswers.size() == 0 || (data.usedAnswers[0] is string && data.usedAnswers[0].size() <= 120))
+        && data.usedPromptKeys is list && data.usedPromptKeys.size() <= 60
+        && (data.usedPromptKeys.size() == 0 || (data.usedPromptKeys[0] is string && data.usedPromptKeys[0].size() <= 80))
+        && isValidOptionalId(data.holderId)
+        && isValidOptionalNumber(data.holderSinceMs)
+        && isValidOptionalNumber(data.fuseEndsAtMs)
+        && isValidOptionalNumber(data.phaseEndsAtMs)
+        && isValidOptionalNumber(data.countdownEndsAtMs)
+        && data.passCountInPrompt is int && data.passCountInPrompt >= 0 && data.passCountInPrompt <= 60
+        && data.promptPassCap is int && data.promptPassCap >= 1 && data.promptPassCap <= 60
+        && (data.promptSwapReason == null || data.promptSwapReason in ['rally', 'meltdown'])
+        && data.roundNumber is int && data.roundNumber >= 0 && data.roundNumber <= 200
+        && data.matchNumber is int && data.matchNumber >= 1 && data.matchNumber <= 200
+        && isValidOptionalId(data.winnerId)
+        && isValidLastPass(data.lastPass)
+        && isValidLastPop(data.lastPop)
+        && data.calloutSeq is int && data.calloutSeq >= 0 && data.calloutSeq <= 100000
+        && data.passSeq is int && data.passSeq >= 0 && data.passSeq <= 100000
+        && data.popSeq is int && data.popSeq >= 0 && data.popSeq <= 100000
+        && (data.updatedAtMs is int || data.updatedAtMs is float)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Action Helpers for /partyRooms/{roomCode} ---
+    function isJoinRoomAction() {
+      return existing().phase == 'waiting'
+        && !(request.auth.uid in existing().memberUids)
+        && request.auth.uid in incoming().memberUids
+        && incoming().memberUids.size() == existing().memberUids.size() + 1
+        && incoming().memberUids.hasAll(existing().memberUids)
+        && incoming().players.size() == existing().players.size() + 1
+        && incoming().players.size() <= existing().settings.maxPlayers
+        && incoming().players[0] == existing().players[0]
+        && incoming().players[incoming().players.size() - 1].id == request.auth.uid
+        && incoming().players[incoming().players.size() - 1].isHost == false
+        && incoming().players[incoming().players.size() - 1].isBot == false
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'memberUids', 'players', 'promptPassCap', 'updatedAt', 'updatedAtMs'
+        ]);
+    }
+
+    function isLeaveRoomAction() {
+      return request.auth.uid in existing().memberUids
+        && !(request.auth.uid in incoming().memberUids)
+        && incoming().memberUids.size() == existing().memberUids.size() - 1
+        && existing().memberUids.hasAll(incoming().memberUids)
+        && (
+          (incoming().memberUids.size() == 0 && incoming().status == 'closed' && incoming().isPublic == false)
+          || (incoming().memberUids.size() > 0 && incoming().status == 'active' && incoming().hostId in incoming().memberUids)
+        )
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'memberUids', 'players', 'hostId', 'status', 'isPublic', 'phase',
+          'holderId', 'holderSinceMs', 'fuseEndsAtMs', 'phaseEndsAtMs',
+          'winnerId', 'promptPassCap', 'updatedAt', 'updatedAtMs'
+        ]);
+    }
+
+    function isHostLobbyConfigAction() {
+      return request.auth.uid == existing().hostId
+        && existing().phase == 'waiting'
+        && incoming().phase == 'waiting'
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'players', 'settings', 'isPublic', 'promptPassCap', 'updatedAt', 'updatedAtMs'
+        ]);
+    }
+
+    function isHostStartOrRematchAction() {
+      return request.auth.uid == existing().hostId
+        && (
+          (existing().phase == 'waiting' && incoming().matchNumber == existing().matchNumber)
+          || (existing().phase == 'ended' && incoming().matchNumber == existing().matchNumber + 1)
+        )
+        && incoming().phase == 'countdown'
+        && incoming().winnerId == null
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'phase', 'players', 'prompt', 'usedAnswers', 'usedPromptKeys',
+          'holderId', 'holderSinceMs', 'fuseEndsAtMs', 'phaseEndsAtMs', 'countdownEndsAtMs',
+          'passCountInPrompt', 'promptPassCap', 'promptSwapReason', 'roundNumber', 'matchNumber',
+          'winnerId', 'lastPass', 'lastPop', 'calloutSeq', 'passSeq', 'popSeq',
+          'updatedAt', 'updatedAtMs'
+        ]);
+    }
+
+    function isHolderPassTurnAction() {
+      return request.auth.uid in existing().memberUids
+        && existing().phase == 'playing'
+        && existing().holderId == request.auth.uid
+        && incoming().phase in ['playing', 'prompt_swap']
+        && incoming().passCountInPrompt == existing().passCountInPrompt + 1
+        && incoming().usedAnswers.size() == existing().usedAnswers.size() + 1
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'phase', 'players', 'usedAnswers', 'holderId', 'holderSinceMs',
+          'fuseEndsAtMs', 'phaseEndsAtMs', 'passCountInPrompt', 'promptSwapReason',
+          'lastPass', 'calloutSeq', 'passSeq', 'updatedAt', 'updatedAtMs'
+        ]);
+    }
+
+    function isHostGameTickAction() {
+      return request.auth.uid == existing().hostId
+        && existing().phase in ['countdown', 'playing', 'pop_freeze', 'prompt_swap']
+        && incoming().phase in ['playing', 'pop_freeze', 'prompt_swap', 'ended']
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'phase', 'players', 'prompt', 'usedAnswers', 'usedPromptKeys',
+          'holderId', 'holderSinceMs', 'fuseEndsAtMs', 'phaseEndsAtMs', 'countdownEndsAtMs',
+          'passCountInPrompt', 'promptPassCap', 'promptSwapReason', 'roundNumber',
+          'winnerId', 'lastPass', 'lastPop', 'calloutSeq', 'passSeq', 'popSeq',
+          'updatedAt', 'updatedAtMs'
+        ]);
+    }
+
+    function isHostCloseRoomAction() {
+      return request.auth.uid == existing().hostId
+        && incoming().status == 'closed'
+        && incoming().isPublic == false
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'isPublic', 'updatedAt', 'updatedAtMs'
+        ]);
+    }
+
+    match /partyRooms/{roomCode} {
+      // Single-doc get: active rooms (for 4-letter code join) or member's own room, or non-existent code check
+      allow get: if isVerifiedUser()
+        && isValidRoomCode(roomCode)
+        && (resource == null || existing().status == 'active' || request.auth.uid in existing().memberUids);
+
+      // Pillar 8: Strict rule-side query enforcement for public waiting rooms only
+      allow list: if isVerifiedUser()
+        && existing().status == 'active'
+        && existing().isPublic == true
+        && existing().phase == 'waiting';
+
+      // Pillar 2, 3, 13: Validated creation bound strictly to caller UID and server timestamps
+      allow create: if isVerifiedUser()
+        && isValidRoomCode(roomCode)
+        && isValidPartyRoom(incoming(), roomCode)
+        && incoming().creatorId == request.auth.uid
+        && incoming().hostId == request.auth.uid
+        && incoming().status == 'active'
+        && incoming().phase == 'waiting'
+        && incoming().matchNumber == 1
+        && incoming().memberUids.size() == 1
+        && incoming().memberUids[0] == request.auth.uid
+        && incoming().players.size() == 1
+        && incoming().players[0].id == request.auth.uid
+        && incoming().players[0].isHost == true
+        && incoming().players[0].isBot == false
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      // Pillar 2, 4, 6, 12, 13: Validation blueprint first + immutable guards + terminal lock + action allowlists
+      allow update: if isVerifiedUser()
+        && isValidRoomCode(roomCode)
+        && isValidPartyRoom(incoming(), roomCode)
+        && existing().status != 'closed'
+        && incoming().creatorId == existing().creatorId
+        && incoming().code == existing().code
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isJoinRoomAction()
+          || isLeaveRoomAction()
+          || isHostLobbyConfigAction()
+          || isHostStartOrRematchAction()
+          || isHolderPassTurnAction()
+          || isHostGameTickAction()
+          || isHostCloseRoomAction()
+        );
+
+      allow delete: if false;
+    }
+  }
+}

@@ -4,14 +4,17 @@ import {
   BAAHUBALI_LOOP_SEC,
   DIORAMA_SCENES,
   EEGA_LOOP_SEC,
+  EXPEDITION_DIORAMA_START_ROUND,
   MAYABAZAR_LOOP_SEC,
   SCENE_CYCLE_DURATION_SEC,
+  buildExpeditionDioramaOrder,
   computeDioramaPlacement,
   evaluateBaahubaliLoop,
   evaluateEegaLoop,
   evaluateMayabazarLoop,
   isoToScreen,
   resolveActiveDioramaScene,
+  resolveExpeditionDioramaScene,
 } from './tollywoodDiorama';
 
 test('isoToScreen projects 3D coordinates onto deterministic 2:1 isometric axes', () => {
@@ -28,18 +31,57 @@ test('isoToScreen projects 3D coordinates onto deterministic 2:1 isometric axes'
   assert.deepEqual(stepZ, { x: 0, y: -20 });
 });
 
-test('computeDioramaPlacement nests diorama cleanly in wide left wing and hides on narrow screens', () => {
+test('computeDioramaPlacement nests diorama cleanly in wide left wing and supports mobile expedition bottom stage', () => {
   const desktop = computeDioramaPlacement(1440, 900);
   assert.equal(desktop.visible, true);
+  assert.equal(desktop.mode, 'wing');
   assert.ok(desktop.wingWidth >= 300);
   assert.ok(desktop.originX > 60 && desktop.originX < desktop.wingWidth);
   assert.ok(desktop.scale >= 0.9 && desktop.scale <= 1.12);
 
-  const narrow = computeDioramaPlacement(820, 900);
-  assert.equal(narrow.visible, false);
+  const narrowTitle = computeDioramaPlacement(820, 900);
+  assert.equal(narrowTitle.visible, false);
+  assert.equal(narrowTitle.mode, 'none');
 
-  const short = computeDioramaPlacement(1440, 440);
+  const mobileExpedition = computeDioramaPlacement(390, 844, { allowBottomStage: true });
+  assert.equal(mobileExpedition.visible, true);
+  assert.equal(mobileExpedition.mode, 'bottom');
+  assert.ok(mobileExpedition.originY > 520 && mobileExpedition.originY < 800);
+  assert.ok(mobileExpedition.scale >= 0.54 && mobileExpedition.scale <= 0.76);
+
+  const short = computeDioramaPlacement(1440, 440, { allowBottomStage: true });
   assert.equal(short.visible, false);
+});
+
+test('buildExpeditionDioramaOrder and resolveExpeditionDioramaScene gate dioramas until after Q3 and randomize across Q4-Q7', () => {
+  assert.equal(EXPEDITION_DIORAMA_START_ROUND, 4);
+
+  const orderA = buildExpeditionDioramaOrder('ed-003-run-1');
+  assert.equal(orderA.length, DIORAMA_SCENES.length);
+  assert.deepEqual([...orderA].sort(), [...DIORAMA_SCENES].sort());
+
+  // First 3 questions have no diorama yet
+  assert.equal(resolveExpeditionDioramaScene(1, orderA), null);
+  assert.equal(resolveExpeditionDioramaScene(2, orderA), null);
+  assert.equal(resolveExpeditionDioramaScene(3, orderA), null);
+
+  // Rounds 4, 5, 6 reveal all 3 unique animations in the randomized run order
+  const r4 = resolveExpeditionDioramaScene(4, orderA);
+  const r5 = resolveExpeditionDioramaScene(5, orderA);
+  const r6 = resolveExpeditionDioramaScene(6, orderA);
+  const r7 = resolveExpeditionDioramaScene(7, orderA);
+  assert.ok(r4 && r5 && r6 && r7);
+  assert.equal(new Set([r4, r5, r6]).size, 3);
+  assert.equal(r7, orderA[0]);
+
+  // Different seeds can produce different random sequences
+  const distinctFirstScenes = new Set(
+    Array.from({ length: 16 }, (_, i) => buildExpeditionDioramaOrder(`seed-${i}`)[0])
+  );
+  assert.ok(distinctFirstScenes.size >= 2);
+
+  // Forced URL override bypasses round gating for previewing
+  assert.equal(resolveExpeditionDioramaScene(1, orderA, 'eega'), 'eega');
 });
 
 test('resolveActiveDioramaScene cycles smoothly through Mayabazar, Eega, and Baahubali', () => {

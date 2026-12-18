@@ -798,7 +798,7 @@ export function ReelStage({
       : Math.sin(liveRoundFootage * 0.05) * (1.2 + liveVelocity * 2.4);
 
   return (
-    <main className="relative z-10 mx-auto flex w-full max-w-[640px] flex-1 flex-col justify-start px-5 pb-4 pt-2 sm:justify-center sm:px-16 sm:py-6">
+    <main className="relative z-10 mx-auto flex w-full max-w-[560px] flex-1 flex-col justify-start px-5 pb-4 pt-2 sm:justify-center sm:px-10 sm:py-4">
       {/* Subtle urgent crimson edge throb in final 5 seconds */}
       {phase === 'playing' && isUrgent && (
         <div
@@ -807,7 +807,7 @@ export function ReelStage({
         />
       )}
 
-      <div className="relative flex w-full flex-col gap-4 sm:gap-6">
+      <div className="relative flex w-full flex-col gap-3 sm:gap-4">
         {/* 1. CLEAN MINIMAL CINEMA HUD (Persistent across Question & Drop!) */}
         <div className="grid grid-cols-[auto_1fr_auto] items-center gap-3 border-b border-[#F3EFE6]/12 pb-3 sm:gap-4">
           <div>
@@ -875,28 +875,29 @@ export function ReelStage({
           </div>
         </div>
 
-        {/* 2. OPEN 35MM PROJECTOR APERTURE (Zero heavy box cards — clean Krillion focus!) */}
-        <div className="relative flex min-h-[300px] flex-col justify-center sm:min-h-[380px]">
+        {/* 2. OPEN 35MM PROJECTOR APERTURE (Compact question frame so reel & background scenes breathe!) */}
+        <div className="relative flex min-h-[245px] flex-col justify-center sm:min-h-[300px]">
           <AnimatePresence mode="wait">
             {phase === 'playing' ? (
-              /* --- STATE A: CLEAN QUESTION FLOATING INSIDE THE BACKLIT 35MM FILM FRAME --- */
+              /* --- STATE A: COMPACT QUESTION FLOATING INSIDE THE BACKLIT 35MM FILM FRAME --- */
               <motion.section
                 key={`question-${round.id}`}
-                initial={{ opacity: 0, y: 24 }}
+                data-testid="question-box"
+                initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -44 }}
+                exit={{ opacity: 0, y: -38 }}
                 transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-                className="relative flex flex-col rounded-2xl bg-[#0D0D12]/68 px-4 py-5 backdrop-blur-[2px] sm:px-8 sm:py-8"
+                className="relative flex flex-col rounded-2xl bg-[#0D0D12]/66 px-4 py-4 shadow-[0_12px_36px_rgba(0,0,0,0.45)] sm:px-6 sm:py-5"
               >
                 {/* Crisp subtle projector gate corner marks */}
-                <span aria-hidden="true" className="pointer-events-none absolute top-2 left-2 h-3 w-3 border-t border-l border-[#E2A83B]/55" />
-                <span aria-hidden="true" className="pointer-events-none absolute top-2 right-2 h-3 w-3 border-t border-r border-[#E2A83B]/55" />
-                <span aria-hidden="true" className="pointer-events-none absolute bottom-2 left-2 h-3 w-3 border-b border-l border-[#E2A83B]/55" />
-                <span aria-hidden="true" className="pointer-events-none absolute right-2 bottom-2 h-3 w-3 border-r border-b border-[#E2A83B]/55" />
+                <span aria-hidden="true" className="pointer-events-none absolute top-2 left-2 h-2.5 w-2.5 border-t border-l border-[#E2A83B]/55" />
+                <span aria-hidden="true" className="pointer-events-none absolute top-2 right-2 h-2.5 w-2.5 border-t border-r border-[#E2A83B]/55" />
+                <span aria-hidden="true" className="pointer-events-none absolute bottom-2 left-2 h-2.5 w-2.5 border-b border-l border-[#E2A83B]/55" />
+                <span aria-hidden="true" className="pointer-events-none absolute right-2 bottom-2 h-2.5 w-2.5 border-r border-b border-[#E2A83B]/55" />
 
                 {/* Category + Optional Rare Streak + Tabular Countdown */}
                 <div className="flex items-center justify-between gap-3">
-                  <div className="flex min-w-0 items-center gap-2 font-mono-tabular text-xs tracking-wider text-[#B6B0A4]">
+                  <div className="flex min-w-0 items-center gap-2 font-mono-tabular text-[11px] tracking-wider text-[#B6B0A4]">
                     <Clapperboard className="h-3.5 w-3.5 shrink-0 text-[#E2A83B]" />
                     <span className="truncate">{round.category.toUpperCase()}</span>
                     {rareStreak >= 2 && (
@@ -912,7 +913,7 @@ export function ReelStage({
                     data-testid="round-timer-seconds"
                     animate={isUrgent ? { scale: [1, 1.1, 1] } : { scale: 1 }}
                     transition={isUrgent ? { duration: 0.7, repeat: Infinity } : { duration: 0.2 }}
-                    className={`shrink-0 font-mono-tabular text-xl font-semibold tracking-tight transition-colors ${
+                    className={`shrink-0 font-mono-tabular text-lg font-semibold tracking-tight transition-colors sm:text-xl ${
                       isUrgent
                         ? 'text-[#E06C6C]'
                         : slateReady
@@ -925,7 +926,7 @@ export function ReelStage({
                 </div>
 
                 {/* 60fps Timer Filament */}
-                <div className="mt-2.5 h-[3px] w-full overflow-hidden rounded-full bg-[#F3EFE6]/12 sm:mt-3">
+                <div className="mt-2 h-[3px] w-full overflow-hidden rounded-full bg-[#F3EFE6]/12">
                   <div
                     ref={timerBarRef}
                     data-testid="round-timer-bar"
@@ -940,13 +941,13 @@ export function ReelStage({
                 {/* Hero Prompt Question */}
                 <h1
                   data-testid="daily-prompt-heading"
-                  className="mt-4 font-display text-[28px] leading-[1.13] text-[#F3EFE6] text-balance sm:mt-6 sm:text-[42px]"
+                  className="mt-3.5 font-display text-[25px] leading-[1.15] text-[#F3EFE6] text-balance sm:mt-4 sm:text-[34px]"
                 >
                   {round.prompt}
                 </h1>
 
                 {/* Input Form */}
-                <form onSubmit={handleSubmit} className="mt-5 sm:mt-6" noValidate>
+                <form onSubmit={handleSubmit} className="mt-4 sm:mt-5" noValidate>
                   <div
                     key={shakeCount}
                     className={`flex items-stretch gap-2.5 ${shakeCount > 0 ? 'animate-shake' : ''}`}
@@ -965,7 +966,7 @@ export function ReelStage({
                       autoCorrect="off"
                       autoCapitalize="words"
                       spellCheck={false}
-                      className={`min-h-[54px] min-w-0 flex-1 rounded-xl border bg-[#0A0A0E]/92 px-3.5 text-base text-[#F3EFE6] placeholder:text-[#96938B]/60 transition-all focus-visible:outline-none sm:px-4 ${
+                      className={`min-h-[48px] min-w-0 flex-1 rounded-xl border bg-[#0A0A0E]/92 px-3.5 text-base text-[#F3EFE6] placeholder:text-[#96938B]/60 transition-all focus-visible:outline-none sm:px-4 ${
                         feedback
                           ? feedback.isTrap
                             ? 'border-[#E2A83B]/80 focus:shadow-[0_0_0_3px_rgba(226,168,59,0.2)]'
@@ -980,7 +981,7 @@ export function ReelStage({
                       aria-label="Submit guess"
                       whileHover={{ scale: 1.02 }}
                       whileTap={{ scale: 0.96 }}
-                      className="inline-flex min-h-[54px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#E2A83B] px-4 text-sm font-semibold text-[#0E0E11] shadow-[0_6px_22px_rgba(226,168,59,0.26)] transition-colors duration-150 hover:bg-[#ebb54f] whitespace-nowrap sm:px-5"
+                      className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[#E2A83B] px-4 text-sm font-semibold text-[#0E0E11] shadow-[0_6px_22px_rgba(226,168,59,0.26)] transition-colors duration-150 hover:bg-[#ebb54f] whitespace-nowrap sm:px-5"
                     >
                       <span>Roll</span>
                       <CornerDownLeft className="h-4 w-4" />
@@ -988,7 +989,7 @@ export function ReelStage({
                   </div>
 
                   {/* Reserved Feedback + Missed History */}
-                  <div className="mt-2.5 min-h-[26px] space-y-1" role="status" aria-live="polite">
+                  <div className="mt-2 min-h-[22px] space-y-1" role="status" aria-live="polite">
                     <AnimatePresence mode="wait">
                       {feedback ? (
                         <motion.div
@@ -1022,11 +1023,11 @@ export function ReelStage({
                 </form>
 
                 {/* Quiet Give Up Control */}
-                <div className="mt-2 flex justify-center">
+                <div className="mt-1 flex justify-center">
                   <button
                     type="button"
                     onClick={handleSkip}
-                    className="inline-flex min-h-[42px] items-center gap-2 rounded-lg px-4 py-2 text-xs font-medium text-[#A8A399] transition-colors hover:bg-[#18181D]/80 hover:text-[#E06C6C]"
+                    className="inline-flex min-h-[40px] items-center gap-2 rounded-lg px-4 py-1.5 text-xs font-medium text-[#A8A399] transition-colors hover:bg-[#18181D]/80 hover:text-[#E06C6C]"
                   >
                     <FastForward className="h-3.5 w-3.5" />
                     <span>Give up</span>
